@@ -1,0 +1,166 @@
+// As regras que o Felipe decidiu, conferidas no banco de verdade (Postgres), sem passar pela tela.
+import {test, before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {novoBanco, sp} from './banco.mjs';
+
+let db; before(async () => { db = await novoBanco('lectio_regras'); }); after(() => db.fim());
+const SEG = '2027-01-04'; // segunda
+const dia = n => { const d = new Date(SEG + 'T12:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const pts = (c, id) => c.pessoas.find(p => p.id === id).pontos.reduce((a, b) => a + b, 0);
+const eu = (c, id) => c.pessoas.find(p => p.id === id);
+
+async function cena(op = {}, nomes = ['Ana']){
+  await db.relogio(sp(SEG, '08:00'));
+  const ids = []; for (const n of nomes) ids.push(await db.pessoa(n));
+  const {g, d, codigo} = await db.grupo(ids[0], op);
+  for (const id of ids.slice(1)) await db.rpc(id, 'entrar_no_grupo', {p_codigo: codigo});
+  const livros = {}; for (const id of ids) livros[id] = await db.livro(id);
+  return {ids, g, d, codigo, livros, ver: id => db.rpc(id || ids[0], 'carregar', {p_grupo: g})};
+}
+
+test('10 páginas numa meta de 10 valem 1 ponto; 9 não valem', async () => {
+  const {ids: [a, b], livros, ver} = await cena({}, ['Ana', 'Beto']);
+  await db.le(a, livros[a], 10); await db.le(b, livros[b], 9);
+  const c = await ver(); assert.equal(pts(c, a), 1); assert.equal(pts(c, b), 0);
+});
+test('páginas a mais no dia não rendem ponto extra', async () => {
+  const {ids: [a], livros, ver} = await cena(); await db.le(a, livros[a], 40); await db.le(a, livros[a], 25);
+  assert.equal(pts(await ver(), a), 1);
+});
+test('duas sessões no mesmo dia somam, mesmo em livros diferentes', async () => {
+  const {ids: [a], livros, ver} = await cena(); const outro = await db.livro(a, 'Iracema', 144);
+  await db.le(a, livros[a], 5); assert.equal(pts(await ver(), a), 0);
+  await db.le(a, outro, 5); assert.equal(pts(await ver(), a), 1);
+});
+test('na semana, no máximo o número de vezes combinado', async () => {
+  const {ids: [a], livros, ver} = await cena({freq: 5});
+  for (let i = 0; i < 7; i++){ await db.relogio(sp(dia(i))); await db.le(a, livros[a], 10); }
+  assert.deepEqual(eu(await ver(), a).pontos, [5, 0, 0, 0]);
+});
+test('a foto é opcional: com ou sem ela o ponto é o mesmo', async () => {
+  const {ids: [a, b], livros, ver} = await cena({}, ['Ana', 'Beto']);
+  const id = randomUUID(); await db.rpc(a, 'registrar_leitura', {p_id: id, p_livro: livros[a], p_ate: 10, p_foto: `${a}/${id}.jpg`}); await db.le(b, livros[b], 10);
+  const c = await ver(); assert.equal(pts(c, a), 1); assert.equal(pts(c, b), 1);
+});
+test('o dia vira à meia-noite do grupo, não à do servidor', async () => {
+  const {ids: [a], livros, ver} = await cena();
+  await db.relogio(sp(SEG, '21:30')); await db.le(a, livros[a], 6); // já é terça em UTC
+  await db.relogio(sp(SEG, '23:59')); await db.le(a, livros[a], 4);
+  let c = await ver(); assert.equal(c.hoje, SEG); assert.equal(pts(c, a), 1);
+  await db.relogio(sp(dia(1), '00:01')); await db.le(a, livros[a], 9);
+  c = await ver(); assert.equal(c.hoje, dia(1)); assert.equal(pts(c, a), 1);
+});
+test('um grupo em outro fuso conta o dia dele', async () => {
+  await db.relogio(sp(SEG, '08:00')); const a = await db.pessoa('Rui');
+  const g = await db.rpc(a, 'criar_grupo', {p_nome: 'Lisboa', p_fuso: 'Europe/Lisbon'});
+  await db.relogio(sp(SEG, '21:30')); assert.equal((await db.rpc(a, 'carregar', {p_grupo: g})).hoje, dia(1));
+  await assert.rejects(db.rpc(a, 'criar_grupo', {p_nome: 'X', p_fuso: 'Marte/Olimpo'}), /Fuso/);
+});
+test('todos os empatados em primeiro ganham o troféu, e só eles', async () => {
+  const {ids: [a, b, c3], livros, ver} = await cena({semanas: 1, freq: 2}, ['Ana', 'Beto', 'Caio']);
+  await db.le(a, livros[a], 10); await db.le(b, livros[b], 30); await db.le(c3, livros[c3], 3);
+  await db.relogio(sp(dia(1))); await db.le(a, livros[a], 10); await db.le(b, livros[b], 10); await db.le(c3, livros[c3], 10);
+  await db.relogio(sp(dia(7), '00:05'));
+  const c = await ver(c3); assert.equal(c.desafio.encerrado, true);
+  assert.deepEqual(c.trofeus.map(t => t.quem).sort(), [a, b].sort());
+  assert.equal(c.trofeus[0].trofeu.frase, 'Qui legit, vincit'); assert.equal(c.trofeus[0].dia, dia(6));
+  await ver(a); assert.equal((await ver(a)).trofeus.length, 2); // abrir de novo não entrega outra vez
+});
+test('se ninguém pontua, ninguém ganha troféu', async () => {
+  const {ids: [a], livros, ver} = await cena({semanas: 1}, ['Ana', 'Beto']); await db.le(a, livros[a], 2);
+  await db.relogio(sp(dia(9))); const c = await ver(); assert.equal(c.desafio.encerrado, true); assert.equal(c.trofeus.length, 0);
+});
+test('leitura enviada depois do fim não muda o resultado, não importa quando alguém abre o app', async () => {
+  const {ids: [a, b], livros, ver} = await cena({semanas: 1}, ['Ana', 'Beto']); await db.le(a, livros[a], 10);
+  await db.relogio(sp(dia(7), '09:00')); await db.le(b, livros[b], 10, {p_segundos_atras: 13 * 3600});
+  const c = await ver(); assert.deepEqual(c.trofeus.map(t => t.quem), [a]);
+});
+test('resultado de desafio encerrado não muda se a leitura é apagada ou anulada depois', async () => {
+  const {ids: [a, b], livros, g, ver} = await cena({semanas: 1}, ['Ana', 'Beto']); const l = await db.le(b, livros[b], 10);
+  await db.relogio(sp(dia(8))); await ver(); await db.rpc(a, 'anular_leitura', {p_leitura: l, p_grupo: g});
+  const c = await ver(); assert.equal(pts(c, b), 1); assert.deepEqual(c.trofeus.map(t => t.quem), [b]);
+});
+test('sequência conta por semana: folga não quebra, semana incompleta quebra', async () => {
+  const {ids: [a, b], livros, ver} = await cena({freq: 2, semanas: 4}, ['Ana', 'Beto']);
+  for (const i of [0, 3, 8, 13]){ await db.relogio(sp(dia(i))); await db.le(a, livros[a], 10); }
+  for (const i of [0, 1, 8]){ if (i === 8) await db.relogio(sp(dia(13))); await db.le(b, livros[b], 10, i < 8 ? {} : {}); }
+  await db.relogio(sp(dia(14), '07:00')); let c = await ver();
+  assert.equal(eu(c, a).seq, 2); assert.equal(eu(c, b).seq, 0);
+  await db.le(a, livros[a], 10); await db.relogio(sp(dia(15))); await db.le(a, livros[a], 10);
+  assert.equal(eu(await ver(), a).seq, 3);
+});
+test('sequência atravessa de um desafio para o outro', async () => {
+  const {ids: [a], livros, g, ver} = await cena({freq: 1, semanas: 1}); await db.le(a, livros[a], 10);
+  await db.relogio(sp(dia(7))); await ver();
+  const d2 = await db.rpc(a, 'salvar_desafio', {p_grupo: g, p_nome: 'Fevereiro', p_meta: 5, p_freq: 1, p_semanas: 2, p_medalha: 'pena', p_metal: 'prata', p_fita: 'azul', p_frase: ''});
+  assert.equal(await db.rpc(a, 'comecar_desafio', {p_desafio: d2, p_nesta_semana: true}), dia(7));
+  await db.le(a, livros[a], 5); const c = await ver(); assert.equal(eu(c, a).seq, 2); assert.equal(pts(c, a), 1);
+});
+test('anular tira o ponto e deixa a leitura à vista com o motivo; restaurar devolve', async () => {
+  const {ids: [a, b], livros, g, ver} = await cena({}, ['Ana', 'Beto']); const l = await db.le(b, livros[b], 12);
+  await db.rpc(a, 'anular_leitura', {p_leitura: l, p_grupo: g, p_motivo: 'página repetida'});
+  let c = await ver(b); assert.equal(pts(c, b), 0); assert.deepEqual(c.leituras.find(x => x.id === l).anulada, {por: a, motivo: 'página repetida'});
+  await assert.rejects(db.rpc(b, 'apagar_leitura', {p_id: l}), /anulada/);
+  await db.rpc(a, 'restaurar_leitura', {p_leitura: l, p_grupo: g}); assert.equal(pts(await ver(b), b), 1);
+});
+test('anular num grupo não mexe nos pontos de outro grupo', async () => {
+  const x = await cena({}, ['Ana', 'Beto']), [a, b] = x.ids;
+  const y = await db.grupo(b, {nome: 'Outro'}); const l = await db.le(b, x.livros[b], 10);
+  await db.rpc(a, 'anular_leitura', {p_leitura: l, p_grupo: x.g});
+  assert.equal(pts(await x.ver(b), b), 0); assert.equal(pts(await db.rpc(b, 'carregar', {p_grupo: y.g}), b), 1);
+});
+test('meta e pontuação travam quando o desafio começa; o troféu ainda pode mudar', async () => {
+  const {ids: [a], g, d, ver} = await cena();
+  await assert.rejects(db.rpc(a, 'salvar_desafio', {p_desafio: d, p_grupo: g, p_nome: 'X', p_meta: 1, p_freq: 1, p_semanas: 1, p_medalha: 'pena', p_metal: 'prata', p_fita: 'azul', p_frase: ''}), /travam/);
+  await db.rpc(a, 'salvar_trofeu', {p_desafio: d, p_medalha: 'livro', p_metal: 'bronze', p_fita: 'verde', p_frase: 'Festina lente'});
+  const c = await ver(); assert.equal(c.desafio.meta, 10); assert.equal(c.desafio.trofeu.medalha, 'livro');
+});
+test('desafio marcado para a próxima segunda ainda pode mudar e não conta antes', async () => {
+  const {ids: [a], livros, g, d, ver} = await cena({nesta: false}); await db.le(a, livros[a], 20);
+  let c = await ver(); assert.equal(c.desafio.inicio, dia(7)); assert.equal(pts(c, a), 0);
+  await db.rpc(a, 'salvar_desafio', {p_desafio: d, p_grupo: g, p_nome: 'Leve', p_meta: 5, p_freq: 3, p_semanas: 2, p_medalha: 'pena', p_metal: 'prata', p_fita: 'azul', p_frase: ''});
+  await db.relogio(sp(dia(7))); await db.le(a, livros[a], 5); assert.equal(pts(await ver(), a), 1);
+});
+test('só um desafio por vez; cancelar libera o próximo sem dar troféu', async () => {
+  const {ids: [a], livros, g, d, ver} = await cena(); await db.le(a, livros[a], 10);
+  const d2 = await db.rpc(a, 'salvar_desafio', {p_grupo: g, p_nome: 'B', p_meta: 5, p_freq: 1, p_semanas: 2, p_medalha: 'pena', p_metal: 'prata', p_fita: 'azul', p_frase: ''});
+  await assert.rejects(db.rpc(a, 'comecar_desafio', {p_desafio: d2, p_nesta_semana: true}), /não terminou/);
+  await db.rpc(a, 'cancelar_desafio', {p_desafio: d}); await db.rpc(a, 'comecar_desafio', {p_desafio: d2, p_nesta_semana: true});
+  const c = await ver(); assert.equal(c.desafio.id, d2); assert.equal(c.trofeus.length, 0);
+});
+test('a última página leva o livro para "Terminei"; apagar a leitura desfaz', async () => {
+  const {ids: [a], ver} = await cena(); const l = await db.livro(a, 'O alienista', 96, 'fila');
+  const x = await db.le(a, l, 90); assert.equal((await ver()).estante.find(e => e.livro === l).lista, 'lendo');
+  const y = await db.le(a, l, 6); let e = (await ver()).estante.find(e => e.livro === l); assert.equal(e.lista, 'terminei');
+  await db.rpc(a, 'apagar_leitura', {p_id: y}); e = (await ver()).estante.find(e => e.livro === l); assert.equal(e.lista, 'lendo'); assert.equal(e.pag, 90); assert.ok(x);
+});
+test('o servidor recusa página que volta, passa do fim ou livro fora da estante', async () => {
+  const {ids: [a, b], livros} = await cena({}, ['Ana', 'Beto']); await db.le(a, livros[a], 50);
+  const r = p_ate => db.rpc(a, 'registrar_leitura', {p_id: randomUUID(), p_livro: livros[a], p_ate});
+  await assert.rejects(r(50), /já estava na página 50/); await assert.rejects(r(10), /já estava/); await assert.rejects(r(1001), /tem 1000 páginas/);
+  await assert.rejects(db.rpc(a, 'registrar_leitura', {p_id: randomUUID(), p_livro: livros[b], p_ate: 10}), /não está na sua estante/);
+});
+test('reenviar a mesma leitura (internet caiu) não duplica', async () => {
+  const {ids: [a], livros, ver} = await cena(); const p = {p_id: randomUUID(), p_livro: livros[a], p_ate: 10};
+  await db.rpc(a, 'registrar_leitura', p); await db.rpc(a, 'registrar_leitura', p);
+  const c = await ver(); assert.equal(c.leituras.length, 1); assert.equal(c.minhasPaginas, 10);
+});
+test('leitura guardada sem internet vale no dia em que foi feita, por até dois dias', async () => {
+  const {ids: [a], livros, ver} = await cena(); await db.relogio(sp(dia(1), '09:00'));
+  await db.le(a, livros[a], 10, {p_segundos_atras: 11 * 3600}); await db.le(a, livros[a], 10);
+  const c = await ver(); assert.equal(pts(c, a), 2); assert.equal(c.leituras.filter(l => l.depois).length, 1);
+  await assert.rejects(db.le(a, livros[a], 10, {p_segundos_atras: 69 * 3600}), /dois dias/);
+  const f = await db.le(a, livros[a], 1, {p_segundos_atras: -9e6}); // aparelho com o relógio adiantado: vale agora
+  assert.equal((await ver()).leituras.find(l => l.id === f).dia, dia(1));
+});
+test('página já lida antes de usar o app não vira leitura nem ponto', async () => {
+  const {ids: [a], ver} = await cena(); const l = await db.rpc(a, 'salvar_livro', {p_titulo: 'Duna', p_autor: 'Frank Herbert'});
+  await db.rpc(a, 'guardar_livro', {p_livro: l, p_lista: 'lendo', p_paginas: 680, p_pagina: 300});
+  const c = await ver(); assert.equal(c.leituras.length, 0); assert.equal(c.estante.find(e => e.livro === l).pag, 300); assert.equal(pts(c, a), 0);
+});
+test('listas: a fila guarda a ordem que a pessoa escolheu', async () => {
+  const {ids: [a], ver} = await cena(); const x = await db.livro(a, 'A', 100, 'fila'), y = await db.livro(a, 'B', 100, 'fila'), z = await db.livro(a, 'C', 100, 'fila');
+  const fila = async () => (await ver()).estante.filter(e => e.lista === 'fila').map(e => e.livro);
+  assert.deepEqual(await fila(), [x, y, z]); await db.rpc(a, 'ordenar_fila', {p_livros: [z, x, y]}); assert.deepEqual(await fila(), [z, x, y]);
+});

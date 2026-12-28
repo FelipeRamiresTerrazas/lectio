@@ -1,0 +1,38 @@
+// O app mora numa pasta de um domínio que divide com outros sites (github.io/lectio/): não pode mexer no que é deles.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync, existsSync} from 'node:fs';
+const le = p => readFileSync(new URL('../web/' + p, import.meta.url), 'utf8'), PASTA = 'https://exemplo.github.io/lectio/';
+
+// Um service worker de mentira, com caches do domínio inteiro, como no navegador.
+function trabalhador(nomes){
+  const ouve = {}, guardados = new Map(nomes.map(n => [n, new Map()])), abs = r => new URL(r.url || r, PASTA).href;
+  const caches = {keys: async () => [...guardados.keys()], delete: async n => guardados.delete(n), open: async n => { if (!guardados.has(n)) guardados.set(n, new Map()); const m = guardados.get(n);
+    return {addAll: async rs => rs.forEach(r => m.set(abs(r), 'cópia de ' + abs(r))), match: async (r, o) => { const u = new URL(abs(r)); if (o?.ignoreSearch) u.search = ''; return m.get(u.href); }}; }};
+  const self = {addEventListener: (t, f) => ouve[t] = f, skipWaiting(){}, clients: {claim(){}}};
+  vm.runInNewContext(le('sw.js'), {self, caches, location: new URL('sw.js', PASTA), URL, fetch: async r => 'rede', Request: class { constructor(u){ this.url = new URL(u, PASTA).href; } }});
+  return {guardados, vive: t => new Promise((ok, erro) => ouve[t]({waitUntil: p => p.then(ok, erro)})), pede: async (url, mode = 'no-cors') => { let r; ouve.fetch({request: {url, method: 'GET', mode}, respondWith: p => r = p}); return r; }};
+}
+
+test('a cópia do app fica na pasta dele e não apaga a dos vizinhos', async () => {
+  const t = trabalhador(['historia-v3', 'lectio-velha']); await t.vive('install'); await t.vive('activate');
+  const nomes = [...t.guardados.keys()]; assert.ok(nomes.includes('historia-v3')); assert.ok(!nomes.includes('lectio-velha')); assert.equal(nomes.length, 2);
+  const casca = [...t.guardados.get(nomes.find(n => n.startsWith('lectio-'))).keys()]; assert.ok(casca.length > 10); assert.ok(casca.every(u => u.startsWith(PASTA)));
+  for (const u of casca) if (u !== PASTA) assert.ok(existsSync(new URL('../web/' + u.slice(PASTA.length), import.meta.url)), u);
+  assert.equal(await t.pede(PASTA + '?code=abc', 'navigate'), 'cópia de ' + PASTA); assert.equal(await t.pede(PASTA + 'app.js'), `cópia de ${PASTA}app.js`);
+  assert.equal(await t.pede('https://x.supabase.co/rest/v1/rpc/carregar'), undefined);
+});
+
+test('instalado, o app se identifica pela própria pasta', () => {
+  const m = JSON.parse(le('manifest.webmanifest')), inicio = new URL(m.start_url, PASTA + 'manifest.webmanifest').href;
+  assert.equal(inicio, PASTA); assert.equal(new URL(m.scope, PASTA + 'manifest.webmanifest').href, PASTA);
+  // "id" é lido a partir da raiz do domínio, então "./" viraria o domínio inteiro; sem ele, vale start_url
+  assert.equal(m.id, undefined);
+});
+
+test('nada nos arquivos começa na raiz do domínio, e o que fica no aparelho leva o nome do app', () => {
+  assert.doesNotMatch(le('index.html'), /(src|href)="\//); assert.doesNotMatch(le('estilo.css'), /url\(["']?\//);
+  const js = le('dados.js') + le('app.js'); assert.doesNotMatch(js, /localStorage\.clear|sessionStorage|document\.cookie|indexedDB/);
+  assert.match(js, /storageKey: 'lectio:/); for (const l of js.matchAll(/localStorage\.\w+\(([^)]*)/g)) assert.match(l[1], /^'lectio:'/);
+});

@@ -1,0 +1,16 @@
+{
+  "name": "Lectio",
+  "short_name": "Lectio",
+  "description": "Desafio de leitura entre amigos.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#6b1238",
+  "theme_color": "#6b1238",
+  "icons": [
+    {"src": "icones/192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icones/512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icones/mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

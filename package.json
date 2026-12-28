@@ -1,0 +1,22 @@
+{
+  "name": "lectio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "preparar": "node ferramentas/preparar.mjs",
+    "teste": "node --test \"testes/*.test.mjs\"",
+    "local": "node ferramentas/servidor-local.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "6.0.0",
+    "@fontsource-variable/literata": "6.0.2",
+    "@fontsource/marcellus": "6.0.0",
+    "@supabase/supabase-js": "2.121.0"
+  },
+  "devDependencies": {
+    "jsdom": "31.3.0",
+    "pg": "8.23.1",
+    "sharp": "0.35.6"
+  }
+}

@@ -1,0 +1,4 @@
+project_id = "lectio"
+
+[functions.buscar-livros]
+verify_jwt = true

@@ -1,0 +1,87 @@
+// Conversa com o servidor, cópia local da última tela e fila de leituras feitas sem internet.
+// Endereço da pasta do app, com barra no fim. É o que o Supabase aceita como volta do Google, mesmo se abrirem .../index.html.
+const RAIZ = new URL('./', location.href).href;
+const Guarda = {
+  le(k){ try{ return JSON.parse(localStorage.getItem('lectio:' + k)); }catch{ return null; } },
+  poe(k, v){ try{ v == null ? localStorage.removeItem('lectio:' + k) : localStorage.setItem('lectio:' + k, JSON.stringify(v)); return true; }catch{ return false; } },
+};
+
+const Dados = (() => {
+  const sb = supabase.createClient(window.LECTIO.url, window.LECTIO.chave, {auth: {flowType: 'pkce', storageKey: 'lectio:sessao', detectSessionInUrl: true}});
+  let sessao = null;
+
+  // Três tipos de erro: regra (o banco recusou e diz por quê), sessão (precisa entrar de novo) e rede (tentar depois).
+  function traduz(e){
+    const x = new Error(e.message || 'Algo deu errado.');
+    if (e.code === 'P0001') x.tipo = 'regra';
+    else if (/^(PGRST30\d|42501)$/.test(e.code) || e.status === 401 || e.name === 'AuthSessionMissingError') x.tipo = 'sessao', x.message = 'Sua sessão terminou. Entre de novo.';
+    else if (e.code) x.tipo = 'regra', x.message = 'Não deu para salvar. Confira os dados e tente de novo.', console.error(e);
+    else x.tipo = 'rede', x.message = 'Sem internet agora. Tente de novo quando a conexão voltar.';
+    return x;
+  }
+  async function rpc(fn, args = {}){
+    let r; try{ r = await sb.rpc(fn, args); }catch(e){ throw traduz({message: e.message}); }
+    if (r.error) throw traduz({...r.error, message: r.error.message, status: r.status});
+    return r.data;
+  }
+
+  const minhaFila = () => (Guarda.le('fila') || []).filter(x => x.eu === sessao?.user.id);
+  const gravaFila = l => Guarda.poe('fila', [...(Guarda.le('fila') || []).filter(x => x.eu !== sessao?.user.id), ...l]);
+  let enviando = null;
+  // Toda leitura passa pela fila, com ou sem internet: assim nenhuma se perde se a conexão cair no meio.
+  function enviaFila(){ return enviando ??= envia().finally(() => { enviando = null; }); }
+  async function envia(){
+    const recusadas = [];
+    for (let x; (x = minhaFila()[0]);){
+      const atraso = Math.min(1e6, Math.max(0, Math.round((Date.now() - new Date(x.quando)) / 1000))), caminho = x.foto ? `${x.eu}/${x.id}.jpg` : null;
+      try{
+        let foto = caminho;
+        if (caminho){
+          const {error} = await sb.storage.from('fotos').upload(caminho, await (await fetch(x.foto)).blob(), {contentType: 'image/jpeg'});
+          if (error && !/exists|duplicate/i.test(error.message)){ if (!error.status && !error.statusCode) throw traduz({message: error.message}); foto = null; recusadas.push('A leitura foi salva, mas a foto não subiu.'); }
+        }
+        await rpc('registrar_leitura', {p_id: x.id, p_livro: x.livro, p_ate: x.ate, p_segundos_atras: atraso < 90 ? 0 : atraso, p_foto: foto});
+        if (x.trecho) await rpc('publicar_trecho', {p_id: x.trecho.id, p_grupo: x.trecho.grupo, p_livro: x.livro, p_trecho: x.trecho.trecho, p_pagina: x.ate});
+      }catch(e){
+        if (e.tipo !== 'regra') throw e; // rede ou sessão: fica na fila
+        recusadas.push(e.message); if (caminho) sb.storage.from('fotos').remove([caminho]).catch(() => {});
+      }
+      gravaFila(minhaFila().filter(y => y.id !== x.id));
+    }
+    return recusadas;
+  }
+
+  const fotos = {};
+  return {
+    sb, rpc, enviaFila, minhaFila,
+    get eu(){ return sessao?.user.id; }, get email(){ return sessao?.user.email; },
+    async inicia(){ const {data} = await sb.auth.getSession(); sessao = data.session || Guarda.le('sessao'); /* sem internet e com a sessão vencida, segue com a guardada */ sb.auth.onAuthStateChange((ev, s) => { if (s || ev === 'SIGNED_OUT') sessao = s; }); return sessao; },
+    async entraGoogle(){
+      const {error} = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: RAIZ, queryParams: {prompt: 'select_account'}}});
+      if (error) throw traduz(error);
+    },
+    async sai(){ gravaFila([]); await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite']) Guarda.poe(k, null); sessao = null; },
+    poeNaFila(x){ return gravaFila([...minhaFila(), {...x, eu: sessao.user.id}]); },
+    async busca(q){
+      const {data, error} = await sb.functions.invoke('buscar-livros', {body: {q}});
+      return error ? {livros: [], falta: navigator.onLine === false ? 'rede' : 'catalogo'} : data;
+    },
+    async apagaFoto(c){ await sb.storage.from('fotos').remove([c]).catch(() => {}); },
+    foto: c => fotos[c]?.vale > Date.now() ? fotos[c].url : null,
+    // Links de foto valem 1 hora e só saem para quem pode ver a leitura.
+    async abreFotos(caminhos){
+      const faltam = [...new Set(caminhos)].filter(c => c && !this.foto(c)); if (!faltam.length) return false;
+      const {data} = await sb.storage.from('fotos').createSignedUrls(faltam, 3600).catch(() => ({}));
+      for (const f of data || []) if (f.signedUrl) fotos[f.path] = {url: f.signedUrl, vale: Date.now() + 3e6};
+      return !!data?.length;
+    },
+  };
+})();
+
+// Datas em texto (AAAA-MM-DD), sempre no fuso do grupo: quem diz que dia é hoje é o servidor.
+function data(s){ const [a,m,d] = s.split('-').map(Number); return new Date(a,m-1,d); }
+function texto(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function somaDias(s,n){ const d = data(s); d.setDate(d.getDate()+n); return texto(d); }
+function segunda(s){ return somaDias(s, -((data(s).getDay()+6)%7)); }
+function entre(a,b){ return Math.round((data(b)-data(a))/864e5); }
+function diaNoFuso(quando, fuso){ return new Intl.DateTimeFormat('en-CA', {timeZone: fuso, year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(quando)); }
