@@ -3,14 +3,14 @@
 const Aparencia = (() => {
   // id, nome, topo no claro, topo no escuro. A primeira é a de fábrica.
   const CORES = [
-    ['vinho', 'Vinho', '#6b1238', '#410a24'],
-    ['marinho', 'Marinho', '#13367c', '#09204c'],
-    ['petroleo', 'Petróleo', '#024653', '#002b34'],
-    ['floresta', 'Floresta', '#014826', '#012c15'],
-    ['oliva', 'Oliva', '#3d3f01', '#242501'],
-    ['terracota', 'Terracota', '#732801', '#4b1701'],
-    ['violeta', 'Violeta', '#462378', '#2a144a'],
-    ['grafite', 'Grafite', '#363941', '#1f2126']
+    ['vinho', diz`Vinho`, '#6b1238', '#410a24'],
+    ['marinho', diz`Marinho`, '#13367c', '#09204c'],
+    ['petroleo', diz`Petróleo`, '#024653', '#002b34'],
+    ['floresta', diz`Floresta`, '#014826', '#012c15'],
+    ['oliva', diz`Oliva`, '#3d3f01', '#242501'],
+    ['terracota', diz`Terracota`, '#732801', '#4b1701'],
+    ['violeta', diz`Violeta`, '#462378', '#2a144a'],
+    ['grafite', diz`Grafite`, '#363941', '#1f2126']
   ];
   const le = k => { try{ return JSON.parse(localStorage.getItem('lectio:' + k)); }catch{ return null; } };
   const valida = c => CORES.some(x => x[0] === c) ? c : CORES[0][0];

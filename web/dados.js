@@ -20,36 +20,36 @@ const Dados = (() => {
 
   // Três tipos de erro: regra (o banco recusou e diz por quê), sessão (precisa entrar de novo) e rede (tentar depois). Em "rede", "servidor" diz que a
   // internet está boa e foi o servidor que falhou: a leitura fica guardada do mesmo jeito, mas a tela não manda a pessoa conferir a internet.
-  const FORA = `O ${NOME} não respondeu agora. Não é a sua internet. Tente de novo daqui a pouco.`;
+  const FORA = diz`O ${NOME} não respondeu agora. Não é a sua internet. Tente de novo daqui a pouco.`;
   function traduz(e){
-    const x = new Error(e.message || 'Algo deu errado.');
-    if (e.code === 'P0001') x.tipo = 'regra';
-    else if (/^(PGRST30\d|42501)$/.test(e.code) || e.status === 401 || e.name === 'AuthSessionMissingError') x.tipo = 'sessao', x.message = 'Sua sessão terminou. Entre de novo.';
+    const x = new Error(e.message || diz`Algo deu errado.`);
+    if (e.code === 'P0001') x.tipo = 'regra', x.message = Idioma.doBanco(x.message);
+    else if (/^(PGRST30\d|42501)$/.test(e.code) || e.status === 401 || e.name === 'AuthSessionMissingError') x.tipo = 'sessao', x.message = diz`Sua sessão terminou. Entre de novo.`;
     else if (e.status > 500 || e.status === 500 && !e.code) x.tipo = 'rede', x.servidor = true, x.message = FORA, console.error(e);
-    else if (e.code) x.tipo = 'regra', x.message = 'Não deu para salvar. Confira os dados e tente de novo.', console.error(e);
-    else x.tipo = 'rede', x.message = 'Sem internet agora. Tente de novo quando a conexão voltar.';
+    else if (e.code) x.tipo = 'regra', x.message = diz`Não deu para salvar. Confira os dados e tente de novo.`, console.error(e);
+    else x.tipo = 'rede', x.message = diz`Sem internet agora. Tente de novo quando a conexão voltar.`;
     return x;
   }
   const CONTA = {
-    invalid_credentials: 'E-mail ou senha não conferem.' + (window.LECTIO.google ? ' Se você criou a conta pelo Google, entre por ele.' : ''),
-    user_already_exists: 'Já existe uma conta com esse e-mail. Use “Entrar”.', email_exists: 'Já existe uma conta com esse e-mail. Use “Entrar”.',
-    email_address_not_authorized: `O ${NOME} ainda não consegue mandar e-mail para esse endereço. Avise quem te convidou.`,
-    email_address_invalid: 'Esse e-mail não foi aceito. Confira se está escrito certo.', validation_failed: 'Confira o e-mail e a senha.',
-    signup_disabled: `O ${NOME} não está aceitando contas novas agora.`, email_provider_disabled: 'A entrada com e-mail está desligada agora.',
-    over_email_send_rate_limit: `O ${NOME} mandou e-mails demais há pouco. Tente de novo daqui a uma hora.`, over_request_rate_limit: 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.',
-    email_not_confirmed: 'Confirme seu e-mail antes de entrar.',
-    same_password: 'Essa já é a sua senha. Escolha outra.', user_banned: 'Essa conta está bloqueada.',
+    invalid_credentials: diz`E-mail ou senha não conferem.` + (window.LECTIO.google ? diz` Se você criou a conta pelo Google, entre por ele.` : ''),
+    user_already_exists: diz`Já existe uma conta com esse e-mail. Use “Entrar”.`, email_exists: diz`Já existe uma conta com esse e-mail. Use “Entrar”.`,
+    email_address_not_authorized: diz`O ${NOME} ainda não consegue mandar e-mail para esse endereço. Avise quem te convidou.`,
+    email_address_invalid: diz`Esse e-mail não foi aceito. Confira se está escrito certo.`, validation_failed: diz`Confira o e-mail e a senha.`,
+    signup_disabled: diz`O ${NOME} não está aceitando contas novas agora.`, email_provider_disabled: diz`A entrada com e-mail está desligada agora.`,
+    over_email_send_rate_limit: diz`O ${NOME} mandou e-mails demais há pouco. Tente de novo daqui a uma hora.`, over_request_rate_limit: diz`Muitas tentativas seguidas. Espere alguns minutos e tente de novo.`,
+    email_not_confirmed: diz`Confirme seu e-mail antes de entrar.`,
+    same_password: diz`Essa já é a sua senha. Escolha outra.`, user_banned: diz`Essa conta está bloqueada.`,
   };
   // Erros de conta têm código próprio; os textos do serviço vêm em inglês e não vão para a tela.
   function traduzConta(e){
     const x = new Error(CONTA[e.code]); x.tipo = 'regra'; x.codigo = e.code;
-    if (e.code === 'weak_password') x.message = e.reasons?.includes('pwned') ? 'Essa senha já apareceu em vazamentos. Escolha outra.' : 'Senha fraca. Use mais letras, números e símbolos.';
+    if (e.code === 'weak_password') x.message = e.reasons?.includes('pwned') ? diz`Essa senha já apareceu em vazamentos. Escolha outra.` : diz`Senha fraca. Use mais letras, números e símbolos.`;
     else if (x.message) return x;
-    else if (/sending .*mail/i.test(e.message)) x.message = `O ${NOME} não conseguiu mandar o e-mail agora. Tente de novo mais tarde ou avise quem cuida do seu grupo.`, console.error(e); // recusa do remetente
+    else if (/sending .*mail/i.test(e.message)) x.message = diz`O ${NOME} não conseguiu mandar o e-mail agora. Tente de novo mais tarde ou avise quem cuida do seu grupo.`, console.error(e); // recusa do remetente
     else if (e.status >= 500) x.servidor = true, x.message = FORA, console.error(e);
-    else if (e.name === 'AuthRetryableFetchError' || !e.status) x.tipo = 'rede', x.message = `Não deu para falar com o ${NOME}. Confira a internet e tente de novo.`;
-    else if (e.name === 'AuthSessionMissingError' || e.status === 401 || e.status === 403) x.message = 'Esse link não vale mais. Peça outro.';
-    else x.message = 'Não deu certo agora. Tente de novo daqui a pouco.', console.error(e);
+    else if (e.name === 'AuthRetryableFetchError' || !e.status) x.tipo = 'rede', x.message = diz`Não deu para falar com o ${NOME}. Confira a internet e tente de novo.`;
+    else if (e.name === 'AuthSessionMissingError' || e.status === 401 || e.status === 403) x.message = diz`Esse link não vale mais. Peça outro.`;
+    else x.message = diz`Não deu certo agora. Tente de novo daqui a pouco.`, console.error(e);
     return x;
   }
   async function conta(pedido){
@@ -83,7 +83,7 @@ const Dados = (() => {
         let foto = caminho;
         if (caminho){
           const {error} = await sb.storage.from('fotos').upload(caminho, await (await fetch(x.foto)).blob(), {contentType: 'image/jpeg'});
-          if (error && !/exists|duplicate/i.test(error.message)){ if (!error.status && !error.statusCode) throw traduz({message: error.message}); foto = null; recusadas.push('A leitura foi salva, mas a foto não subiu.'); }
+          if (error && !/exists|duplicate/i.test(error.message)){ if (!error.status && !error.statusCode) throw traduz({message: error.message}); foto = null; recusadas.push(diz`A leitura foi salva, mas a foto não subiu.`); }
         }
         await rpc('registrar_leitura', {p_id: x.id, p_livro: x.livro, p_ate: x.ate, p_segundos_atras: atraso < 90 ? 0 : atraso, p_foto: foto});
         if (x.trecho) await rpc('publicar_trecho', {p_id: x.trecho.id, p_grupo: x.trecho.grupo, p_livro: x.livro, p_trecho: x.trecho.trecho, p_pagina: x.ate});
@@ -116,12 +116,12 @@ const Dados = (() => {
     // Só depois de um toque: a permissão vem antes de qualquer pedido à rede, senão o iPhone recusa.
     async liga(){
       const p = await Notification.requestPermission(); if (p !== 'granted') return false;
-      const k = await this.chave(); if (!k) throw Object.assign(new Error('Não deu para ligar agora. Confira a internet e tente de novo.'), {tipo: 'rede'});
+      const k = await this.chave(); if (!k) throw Object.assign(new Error(diz`Não deu para ligar agora. Confira a internet e tente de novo.`), {tipo: 'rede'});
       const r = await navigator.serviceWorker.getRegistration() || await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
       let i = await r.pushManager.getSubscription();
       if (i && (Guarda.le('avisos') !== sessao.user.id || i.options?.applicationServerKey && b64(i.options.applicationServerKey) !== k)){ await i.unsubscribe(); i = null; }
       try{ i ??= await r.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))}); }
-      catch(e){ console.error(e); throw Object.assign(new Error('Este navegador não conseguiu ligar as notificações. Tente pelo Chrome ou pelo app instalado.'), {tipo: 'regra'}); }
+      catch(e){ console.error(e); throw Object.assign(new Error(diz`Este navegador não conseguiu ligar as notificações. Tente pelo Chrome ou pelo app instalado.`), {tipo: 'regra'}); }
       try{ await this.manda(i); }catch(e){ await i.unsubscribe().catch(() => {}); throw e; }
       Guarda.poe('avisos', sessao.user.id); return this.ligados = true;
     },
@@ -155,18 +155,20 @@ const Dados = (() => {
     async inicia(){ const {data} = await sb.auth.getSession(); sessao = data.session || Guarda.le('sessao'); /* sem internet e com a sessão vencida, segue com a guardada */ sb.auth.onAuthStateChange((ev, s) => { if (s || ev === 'SIGNED_OUT') sessao = s; }); return sessao; },
     // O convite vai junto da conta: o link do e-mail pode abrir em outro navegador, onde ele não está guardado.
     async criaConta(nome, email, password, convite){
-      const d = await conta(porLink.auth.signUp({email, password, options: {data: {nome, ...(convite && {convite})}, emailRedirectTo: RAIZ}}));
+      const d = await conta(porLink.auth.signUp({email, password, options: {data: {nome, ...(Idioma.en && {ingles: true}), ...(convite && {convite})}, emailRedirectTo: RAIZ}}));
       if (d.session) await adota(d.session);
       return !!d.session; // sem sessão: falta abrir o link que foi por e-mail
     },
     get convite(){ return sessao?.user.user_metadata?.convite || null; }, // {cod, sim}
+    // Os e-mails do Supabase saem em inglês para a conta com esta marca, e em português para as outras.
+    async idiomaDaConta(){ if (sessao && !!sessao.user.user_metadata?.ingles !== Idioma.en) await sb.auth.updateUser({data: {ingles: Idioma.en || null}}).catch(() => {}); },
     async largaConvite(){ if (this.convite) await sb.auth.updateUser({data: {convite: null}}).catch(() => {}); },
     async entraEmail(email, password){ sessao = (await conta(sb.auth.signInWithPassword({email, password}))).session; },
     reenviaLink: email => conta(porLink.auth.resend({type: 'signup', email, options: {emailRedirectTo: RAIZ}})),
     pedeSenha: email => conta(porLink.auth.resetPasswordForEmail(email, {redirectTo: RAIZ})),
     trocaSenha: password => conta(sb.auth.updateUser({password})),
     async entraGoogle(){
-      if ((await ligado()).external?.google === false) throw Object.assign(new Error('A entrada com o Google ainda não está pronta. Por enquanto, use seu e-mail.'), {tipo: 'regra'});
+      if ((await ligado()).external?.google === false) throw Object.assign(new Error(diz`A entrada com o Google ainda não está pronta. Por enquanto, use seu e-mail.`), {tipo: 'regra'});
       const {error} = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: RAIZ, queryParams: {prompt: 'select_account'}}});
       if (error) throw traduzConta(error);
     },
@@ -174,7 +176,7 @@ const Dados = (() => {
     // Sem volta: apaga no servidor e só então limpa o aparelho. As fotos saem primeiro; se algo falhar, a conta continua.
     async excluiConta(){
       const {data, error} = await sb.functions.invoke('excluir-conta', {body: {confirmo: 'EXCLUIR'}}).catch(e => ({error: e}));
-      if (error || !data?.ok) throw Object.assign(new Error('Não deu para excluir agora. Sua conta continua aqui. Tente de novo daqui a pouco.'), {tipo: 'regra'});
+      if (error || !data?.ok) throw Object.assign(new Error(diz`Não deu para excluir agora. Sua conta continua aqui. Tente de novo daqui a pouco.`), {tipo: 'regra'});
       gravaFila([]); await (await Avisos.inscricao().catch(() => null))?.unsubscribe().catch(() => {}); Avisos.ligados = false;
       await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite', 'conviteOk', 'conta', 'avisos', 'visto', 'acesso', 'semCapa']) Guarda.poe(k, null); sessao = null;
     },
@@ -185,13 +187,13 @@ const Dados = (() => {
     async poeFoto(id, foto){
       if (!foto) return rpc('por_foto', {p_id: id, p_foto: null});
       const c = `${sessao.user.id}/${id}-${crypto.randomUUID().slice(0, 8)}.jpg`, r = await sb.storage.from('fotos').upload(c, await (await fetch(foto)).blob(), {contentType: 'image/jpeg'}).catch(e => ({error: e}));
-      if (r.error) throw r.error.status || r.error.statusCode ? Object.assign(new Error('A foto não subiu. Tente de novo.'), {tipo: 'regra'}) : traduz({message: r.error.message});
+      if (r.error) throw r.error.status || r.error.statusCode ? Object.assign(new Error(diz`A foto não subiu. Tente de novo.`), {tipo: 'regra'}) : traduz({message: r.error.message});
       try{ await rpc('por_foto', {p_id: id, p_foto: c}); }catch(e){ this.apagaFoto(c); throw e; }
     },
     // O que o convite mostra a quem ainda não entrou: o convite, nulo se não vale mais, ou indefinido se não deu para saber.
     async espia(codigo){ try{ const {data, error} = await sb.rpc('espiar_convite', {p_codigo: codigo}); return error ? undefined : data; }catch{ return undefined; } },
     async busca(q){
-      const {data, error} = await sb.functions.invoke('buscar-livros', {body: {q}});
+      const {data, error} = await sb.functions.invoke('buscar-livros', {body: {q, idioma: Idioma.atual}});
       return error ? {livros: [], falta: navigator.onLine === false ? 'rede' : 'catalogo'} : data;
     },
     // Tudo o que um colega está lendo. O banco só deixa ver a lista "Lendo"; sem resposta, a tela fica com o livro da vez.

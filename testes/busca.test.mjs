@@ -79,3 +79,10 @@ test('capas: a função guarda em nome da pessoa, um pedido por vez, e para sem 
     globalThis.SB = {rpc: async () => ({error: {message: 'x'}})}; assert.deepEqual(await chama({capas: true}), {erro: 'tente'}); assert.deepEqual(await chama({q: '?'}), {livros: []});
   } finally { globalThis.fetch = antes; console.error = erro; delete globalThis.SB; delete globalThis.Deno; }
 });
+
+test('app em inglês: as edições em inglês vêm primeiro, nos dois catálogos', () => {
+  assert.equal(new URL(aberto.endereco('emma', 'en')).searchParams.get('lang'), 'en'); assert.equal(new URL(aberto.endereco('emma')).searchParams.get('lang'), 'pt');
+  const docs = [['OL1M', 'Emma por', 'por'], ['OL2M', 'Emma eng', 'eng']].map(([k, title, l]) => ({title, author_name: ['Jane Austen'], editions: {docs: [{key: '/books/' + k, title, language: [l]}]}}));
+  assert.deepEqual(aberto.arruma({docs}, 'emma', 'en').map(b => b.titulo), ['Emma eng', 'Emma por']); assert.deepEqual(aberto.arruma({docs}, 'emma').map(b => b.titulo), ['Emma por', 'Emma eng']);
+  const items = [['a', 'pt-BR'], ['b', 'en']].map(([id, language]) => ({id, volumeInfo: {title: 'Emma ' + id, language}})); assert.deepEqual(arruma({items}, 'en').map(b => b.google_id), ['b', 'a']); assert.deepEqual(arruma({items}).map(b => b.google_id), ['a', 'b']);
+});

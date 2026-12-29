@@ -1,8 +1,7 @@
 {
   "name": "Paginatim",
   "short_name": "Paginatim",
-  "description": "Desafio de leitura entre amigos.",
-  "lang": "pt-BR",
+  "description": "Desafio de leitura entre amigos. A reading challenge among friends.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

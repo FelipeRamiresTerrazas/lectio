@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Paginatim</title>
-<meta name="description" content="Desafio de leitura entre amigos.">
+<meta name="description" content="Desafio de leitura entre amigos. A reading challenge among friends.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' data: https://*.supabase.co; img-src 'self' data: blob: https://*.supabase.co https://books.google.com https://covers.openlibrary.org https://archive.org https://*.archive.org; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="theme-color" content="#6b1238" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#410a24" media="(prefers-color-scheme: dark)">
+<script src="idioma.js"></script>
+<script src="ingles.js"></script>
 <script src="aparencia.js"></script>
 <script src="versao.js"></script>
 <meta name="robots" content="noindex">
@@ -20,10 +22,10 @@
 </head>
 <body class="fora">
 <div id="app">
-  <nav id="nav" aria-label="Principal"></nav>
-  <main id="tela" tabindex="-1"><div class="entrada"><div class="miolo"><h1>Paginatim</h1><p>Abrindo…</p></div></div></main>
+  <nav id="nav"></nav>
+  <main id="tela" tabindex="-1"><div class="entrada"><div class="miolo"><h1>Paginatim</h1><p lang="la">Paginatim legimus</p></div></div></main>
 </div>
-<dialog id="folha" aria-label="Detalhes"></dialog>
+<dialog id="folha"></dialog>
 <div id="aviso" role="status" aria-live="polite"></div>
 <script src="config.js"></script>
 <script src="teclado.js"></script>

@@ -37,26 +37,26 @@ async function buscaCapas(sb: any) {
   return {capas: achadas, faltam: faltam - feitos};
 }
 
-async function busca(q: string): Promise<Resposta> {
+async function busca(q: string, idioma: string): Promise<Resposta> {
   const chave = Deno.env.get('GOOGLE_BOOKS_KEY');
   if (chave) {
-    const r = await pega(google.endereco(q, chave), 5000), livros = google.arruma(r.json);
+    const r = await pega(google.endereco(q, chave), 5000), livros = google.arruma(r.json, idioma);
     if (livros.length) return {livros, fonte: 'google'};
   }
-  const r = await pega(aberto.endereco(q), 12000, AGENTE);
+  const r = await pega(aberto.endereco(q, idioma), 12000, AGENTE);
   if (!r.json) return {livros: [], falta: r.status === 429 ? 'cota' : 'catalogo'};
-  return {livros: aberto.arruma(r.json, q), fonte: 'openlibrary'};
+  return {livros: aberto.arruma(r.json, q, idioma), fonte: 'openlibrary'};
 }
 
 export default {
   fetch: withSupabase({auth: 'user'}, async (req: Request, ctx) => {
-    const {q, capas: soCapas} = await req.json().catch(() => ({}));
+    const {q, idioma, capas: soCapas} = await req.json().catch(() => ({}));
     if (soCapas === true) try { return Response.json(await buscaCapas(ctx.supabase)); } catch (e) { console.error(e); return Response.json({erro: 'tente'}, {status: 500}); }
-    const texto = String(q ?? '').trim().replace(/\s+/g, ' ').slice(0, 120), k = texto.toLowerCase();
+    const texto = String(q ?? '').trim().replace(/\s+/g, ' ').slice(0, 120), lingua = idioma === 'en' ? 'en' : 'pt', k = `${lingua} ${texto.toLowerCase()}`; // edições no idioma do app vêm primeiro
     if (!/[\p{L}\p{N}]{2}/u.test(texto)) return Response.json({livros: []});
     let r = guardadas.get(k);
     if (!r) {
-      r = await busca(texto);
+      r = await busca(texto, lingua);
       if (!r.falta) { if (guardadas.size > 300) guardadas.clear(); guardadas.set(k, r); }
     }
     return Response.json(r);

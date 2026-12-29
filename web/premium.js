@@ -11,11 +11,11 @@ const Premium = (() => {
   };
   // Uma frase por cadeado, sem preço e sem botão de compra.
   const FRASES = {
-    avatar: 'Com o Premium, você escolhe entre os 32 avatares.',
-    fundo: 'Com o Premium, você escolhe a cor de fundo do seu avatar.',
-    cor: 'Com o Premium, você escolhe entre as 8 cores do app.',
-    modelo: 'Com o Premium, você cria posts com os 14 modelos e as 10 cores.',
-    numeros: 'Com o Premium, você vê seu ritmo de leitura e quando deve terminar o livro.',
+    avatar: diz`Com o Premium, você escolhe entre os 32 avatares.`,
+    fundo: diz`Com o Premium, você escolhe a cor de fundo do seu avatar.`,
+    cor: diz`Com o Premium, você escolhe entre as 8 cores do app.`,
+    modelo: diz`Com o Premium, você cria posts com os 14 modelos e as 10 cores.`,
+    numeros: diz`Com o Premium, você vê seu ritmo de leitura e quando deve terminar o livro.`,
   };
   FRASES.corPost = FRASES.modelo;
   return {GRATIS, FRASES, livre: (tipo, v) => !GRATIS[tipo] || GRATIS[tipo].includes(v ?? '')};

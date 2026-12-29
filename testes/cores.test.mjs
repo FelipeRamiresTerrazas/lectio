@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const le = f => readFileSync(new URL('../web/' + f, import.meta.url), 'utf8'), css = le('estilo.css'), js = le('aparencia.js');
-const CORES = [...js.matchAll(/\['(\w+)', '([^']+)', '(#\w{6})', '(#\w{6})'\]/g)].map(m => m.slice(1));
+const CORES = [...js.matchAll(/\['(\w+)', diz`([^`]+)`, '(#\w{6})', '(#\w{6})'\]/g)].map(m => m.slice(1));
 const tons = bloco => Object.fromEntries([...bloco.matchAll(/--([\w]+):(?:light-dark\((#\w+),(#\w+)\)|(#\w+))/g)].map(m => [m[1], m[4] ? [m[4], m[4]] : [m[2], m[3]]]));
 const base = tons(css.match(/:root\{color-scheme[^}]+\}/)[0]);
 const hex = h => (h.length === 4 ? [...h.slice(1)].map(x => x + x) : h.slice(1).match(/../g)).map(x => parseInt(x, 16) / 255);

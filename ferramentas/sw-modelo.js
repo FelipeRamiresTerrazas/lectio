@@ -14,10 +14,12 @@ self.addEventListener('fetch', e => {
   e.respondWith(caches.open(VERSAO).then(async c => (e.request.mode === 'navigate' ? await c.match('./') : await c.match(e.request, {ignoreSearch: true})) || fetch(e.request)));
 });
 
+importScripts('idioma.js?' + VERSAO); // com a versão no endereço, nunca vem um guardado de antes
 // Notificações: sempre mostra algo, porque o iPhone corta a permissão de quem recebe um aviso e não mostra.
 self.addEventListener('push', e => {
   let d = {}; try{ d = e.data.json(); }catch{}
-  e.waitUntil(self.registration.showNotification(d.titulo || '__NOME__', {body: d.corpo || 'Ainda dá tempo de ler hoje.', lang: 'pt-BR', icon: 'icones/192.png', badge: 'icones/selo-96.png', data: {abre: ['denuncias', 'hoje'].includes(d.abre) ? d.abre : 'grupo'}, ...(d.etiqueta && {tag: d.etiqueta, renotify: true})}));
+  // Os avisos saem do servidor em português; cada aparelho mostra no idioma dele.
+  e.waitUntil(Idioma.noServiceWorker().then(i => self.registration.showNotification(Idioma.doBanco(d.titulo, i) || '__NOME__', {body: Idioma.doBanco(d.corpo || 'Ainda dá tempo de ler hoje.', i), lang: i === 'en' ? 'en' : 'pt-BR', icon: 'icones/192.png', badge: 'icones/selo-96.png', data: {abre: ['denuncias', 'hoje'].includes(d.abre) ? d.abre : 'grupo'}, ...(d.etiqueta && {tag: d.etiqueta, renotify: true})})));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close(); const abre = e.notification.data?.abre || 'grupo';
