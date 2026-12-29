@@ -125,9 +125,9 @@ test('anular num grupo não mexe nos pontos de outro grupo', async () => {
   await db.rpc(a, 'anular_leitura', {p_leitura: l, p_grupo: x.g});
   assert.equal(pts(await x.ver(b), b), 0); assert.equal(pts(await db.rpc(b, 'carregar', {p_grupo: y.g}), b), 1);
 });
-test('meta e pontuação travam quando o desafio começa; o troféu ainda pode mudar', async () => {
+test('com o desafio valendo, a edição não muda mais nada; o troféu ainda pode mudar', async () => {
   const {ids: [a], g, d, ver} = await cena();
-  await assert.rejects(db.rpc(a, 'salvar_desafio', {p_desafio: d, p_grupo: g, p_nome: 'X', p_meta: 1, p_freq: 1, p_semanas: 1, p_medalha: 'pena', p_metal: 'prata', p_fita: 'azul', p_frase: ''}), /travam/);
+  await assert.rejects(db.rpc(a, 'salvar_desafio', {p_desafio: d, p_grupo: g, p_nome: 'X', p_meta: 1, p_freq: 1, p_semanas: 1, p_medalha: 'pena', p_metal: 'prata', p_fita: 'azul', p_frase: ''}), /só a meta por dia/);
   await db.rpc(a, 'salvar_trofeu', {p_desafio: d, p_medalha: 'livro', p_metal: 'bronze', p_fita: 'verde', p_frase: 'Festina lente'});
   const c = await ver(); assert.equal(c.desafio.meta, 10); assert.equal(c.desafio.trofeu.medalha, 'livro');
 });
@@ -252,4 +252,37 @@ test('capas do Goodreads: só livro meu e sem capa, quatro por vez, uma vez cada
   await poe(a, x.id, U); await poe(a, y.id, null); f = await fila(a); assert.equal(f.faltam, 4); assert.deepEqual(f.livros.map(x => x.titulo), ['T1', 'T2', 'T4', 'T5']); await poe(a, x.id, U.replace('/1-', '/2-'));
   const capa = async id => (await db.sql('select capa_url c from public.livros where id = $1', [id]))[0].c; assert.equal(await capa(x.id), U, 'a que já tem não troca'); assert.equal(await capa(y.id), null); assert.deepEqual(await db.sql('select * from public.estante where pessoa = $1 order by livro', [a]), antes);
   for (const s of ['public.capas_a_buscar()', 'public.guardar_capa(gen_random_uuid(), null)']) await assert.rejects(db.como(null, 'select ' + s, [], 'anon'), /permission denied/); await assert.rejects(db.como(a, 'select * from privado.capas'), /permission denied/);
+});
+test('mudar a meta com o desafio valendo: vale no dia seguinte, e cada dia conta pela meta que valia nele', async () => {
+  await db.relogio(sp('2027-01-04', '09:00')); const a = await db.pessoa('Admina'), b = await db.pessoa('Bento'), {g, d, codigo} = await db.grupo(a); await db.rpc(b, 'entrar_no_grupo', {p_codigo: codigo}); const la = await db.livro(a, 'LA', 2000), lb = await db.livro(b, 'LB', 2000);
+  const ver = async (p = a) => (await db.rpc(p, 'carregar', {p_grupo: g})), pts = async p => (await ver()).pessoas.find(x => x.id === p).pontos.reduce((s, n) => s + n, 0), muda = (p, n) => db.rpc(p, 'mudar_meta', {p_desafio: d, p_meta: n});
+  await db.le(a, la, 7); await db.le(b, lb, 10); assert.equal(await pts(a), 0); assert.equal(await pts(b), 1);
+  await assert.rejects(muda(b, 5), /Só um admin/); await assert.rejects(muda(a, 0), /1 a 500/); await assert.rejects(muda(a, 501), /1 a 500/); await assert.rejects(db.como(null, 'select public.mudar_meta($1, 5)', [d], 'anon'), /permission denied/); await assert.rejects(db.como(a, 'insert into public.metas values ($1, $2, 5, $3, now())', [d, '2027-01-04', a]), /permission denied/);
+  await muda(a, 8); await muda(a, 5); let c = await ver(b); assert.equal(c.desafio.meta, 10); assert.equal(c.desafio.metaInicial, 10); assert.deepEqual(c.desafio.metas, [{desde: '2027-01-05', meta: 5}], 'a última escolha do dia'); assert.equal(await pts(a), 0, 'hoje ainda vale a de 10');
+  await muda(a, 10); assert.deepEqual((await ver()).desafio.metas, [], 'pedir a de hoje desiste'); await muda(a, 5);
+  const espia = async () => { const [{v}] = await db.como(null, 'select public.espiar_convite($1) v', [codigo], 'anon'); return [v.meta, v.meta_nova]; }; assert.deepEqual(await espia(), [10, 5]);
+  await db.relogio(sp('2027-01-05', '09:00')); assert.deepEqual(await espia(), [5, null]); assert.equal(await pts(a), 0, '7 páginas de ontem não viram ponto'); assert.equal(await pts(b), 1);
+  // Leitura de ontem que ficou sem internet e só chegou hoje: conta em ontem, pela meta de ontem
+  await db.rpc(b, 'registrar_leitura', {p_id: crypto.randomUUID(), p_livro: lb, p_ate: 16, p_segundos_atras: 12 * 3600}); await db.rpc(a, 'registrar_leitura', {p_id: crypto.randomUUID(), p_livro: la, p_ate: 9, p_segundos_atras: 12 * 3600}); assert.equal(await pts(a), 0, '9 páginas ontem: abaixo de 10'); assert.equal(await pts(b), 1);
+  const l = await db.le(a, la, 5); await db.le(b, lb, 4); assert.equal(await pts(a), 1); assert.equal(await pts(b), 1); assert.equal((await ver()).desafio.meta, 5);
+  // Anular e restaurar uma leitura antiga refaz o dia dela pela meta daquele dia
+  await muda(a, 20); await db.relogio(sp('2027-01-06', '09:00')); assert.equal((await ver()).desafio.meta, 20); assert.equal(await pts(a), 1); await db.rpc(a, 'anular_leitura', {p_leitura: l, p_grupo: g, p_motivo: ''}); assert.equal(await pts(a), 0); await db.rpc(a, 'restaurar_leitura', {p_leitura: l, p_grupo: g}); assert.equal(await pts(a), 1);
+  // Último dia: já não há amanhã. Encerrado: o resultado guardado é o mesmo do placar
+  await db.relogio(sp('2027-01-31', '09:00')); await assert.rejects(muda(a, 5), /termina hoje/); const antes = [await pts(a), await pts(b)]; await db.relogio(sp('2027-02-01', '09:00')); await ver(); assert.deepEqual([await pts(a), await pts(b)], antes); await assert.rejects(muda(a, 5), /não está valendo/);
+  assert.equal((await db.sql('select count(*)::int n from public.metas where desafio = $1', [d]))[0].n, 2); const fora = await db.pessoa('Fora'); assert.equal((await db.como(fora, 'select * from public.metas')).length, 0, 'de fora ninguém vê');
+});
+test('adiar o começo: volta a ficar marcado e recomeça do zero, com a meta mais nova; leituras, livros e Day streak ficam', async () => {
+  await db.relogio(sp('2027-01-04', '09:00')); const a = await db.pessoa('Adia'), b = await db.pessoa('Bia'), {g, d, codigo} = await db.grupo(a); await db.rpc(b, 'entrar_no_grupo', {p_codigo: codigo}); const la = await db.livro(a, 'LA', 2000), lb = await db.livro(b, 'LB', 2000);
+  const ver = (p = a) => db.rpc(p, 'carregar', {p_grupo: g}), adia = (p, s) => db.rpc(p, 'adiar_desafio', {p_desafio: d, p_inicio: s}); await db.le(a, la, 10); await db.relogio(sp('2027-01-05', '09:00')); await db.le(a, la, 10); await db.le(b, lb, 10); await db.rpc(a, 'mudar_meta', {p_desafio: d, p_meta: 5}); assert.equal(pts(await ver(), a), 2);
+  await assert.rejects(adia(b, '2027-01-11'), /Só um admin/); for (const s of ['2027-01-12', '2027-01-04', '2026-12-28', '2027-06-07', null]) await assert.rejects(adia(a, s), /segunda-feira/); await assert.rejects(db.como(null, 'select public.adiar_desafio($1, $2)', [d, '2027-01-11'], 'anon'), /permission denied/);
+  const antes = await db.sql('select * from public.leituras where pessoa = any($1) order by id', [[a, b]]), estante = await db.sql('select * from public.estante where pessoa = any($1) order by livro', [[a, b]]);
+  await adia(a, '2027-01-11'); let c = await ver(b); assert.deepEqual([c.desafio.inicio, c.desafio.meta, c.desafio.metas, c.desafio.semanas, c.desafio.adiado], ['2027-01-11', 5, [], 4, true]); assert.equal(pts(c, a), 0); assert.equal(pts(c, b), 0); assert.equal(c.dias[a].n, 2); assert.equal(c.leituras.length, 3);
+  assert.deepEqual(await db.sql('select * from public.leituras where pessoa = any($1) order by id', [[a, b]]), antes); assert.deepEqual(await db.sql('select * from public.estante where pessoa = any($1) order by livro', [[a, b]]), estante);
+  await assert.rejects(db.rpc(a, 'mudar_meta', {p_desafio: d, p_meta: 8}), /não está valendo/); // marcado: a meta muda em "Editar desafio", para valer desde o começo
+  await db.rpc(a, 'salvar_desafio', {p_desafio: d, p_grupo: g, p_nome: 'Janeiro', p_meta: 6, p_freq: 5, p_semanas: 4, p_medalha: 'coruja', p_metal: 'ouro', p_fita: 'creme', p_frase: ''}); assert.equal((await ver()).desafio.meta, 6);
+  // Quem entra pelo convite enquanto está marcado começa junto
+  const n = await db.pessoa('Novata'); const [{v}] = await db.como(null, 'select public.espiar_convite($1) v', [codigo], 'anon'); assert.deepEqual([v.meta, v.comeca], [6, '2027-01-11']); await db.rpc(n, 'entrar_no_grupo', {p_codigo: codigo}); const ln = await db.livro(n, 'LN', 500); await db.le(n, ln, 30); assert.equal(pts(await ver(), n), 0);
+  // Uma leitura feita no domingo e enviada na segunda não conta; as de segunda contam para todos
+  await db.relogio(sp('2027-01-11', '09:00')); await db.rpc(n, 'registrar_leitura', {p_id: randomUUID(), p_livro: ln, p_ate: 60, p_segundos_atras: 12 * 3600}); assert.equal(pts(await ver(), n), 0); await db.le(n, ln, 6); await db.le(a, la, 5); c = await ver(); assert.equal(pts(c, n), 1); assert.equal(pts(c, a), 0); assert.equal(c.pessoas.find(p => p.id === a).pontos.length, 4);
+  await db.relogio(sp('2027-02-08', '09:00')); c = await ver(); assert.ok(c.desafio.encerrado); assert.deepEqual(c.trofeus.map(t => [t.quem, t.dia]), [[n, '2027-02-07']]); await assert.rejects(adia(a, '2027-02-15'), /já terminou/);
 });

@@ -63,7 +63,10 @@ const gratis = () => !!S?.protecao.cuido && Guarda.le('acesso') === 'gratis';
 const preso = (tipo, v, atual) => gratis() && !Premium.livre(tipo, v) && (v ?? '') !== (atual ?? '');
 const livresAntes = (tipo, l) => gratis() ? [...l.filter(x => Premium.livre(tipo, x[0])), ...l.filter(x => !Premium.livre(tipo, x[0]))] : l;
 const pagsDia = (q,dia) => S.leituras.reduce((n,l) => n + (l.quem === q && l.dia === dia && !l.anulada && (l.conta || !S.grupo) ? l.paginas : 0), 0);
-const metasSemana = (q,seg) => [0,1,2,3,4,5,6].filter(i => pagsDia(q, somaDias(seg,i)) >= S.desafio.meta).length;
+// O admin pode mudar a meta com o desafio valendo: cada dia conta pela que valia nele. S.desafio.metas (só as mudanças) existe depois da migração lectio_meta_e_inicio.
+const metaDe = dia => (S.desafio.metas || []).findLast(m => m.desde <= dia)?.meta ?? S.desafio.metaInicial ?? S.desafio.meta;
+const metaNova = () => S.desafio?.metas?.find(m => m.desde > S.hoje); // já escolhida, ainda não valendo
+const metasSemana = (q,seg) => [0,1,2,3,4,5,6].filter(i => { const d = somaDias(seg,i); return pagsDia(q,d) >= metaDe(d); }).length;
 const pontos = p => p.pontos.reduce((a,b) => a+b, 0);
 function ranking(){
   const r = (fase() === 'encerrado' ? S.pessoas.filter(p => p.pontos.length) : ativos()).map(p => ({p, pts:pontos(p)})).sort((a,b) => b.pts - a.pts || a.p.nome.localeCompare(b.p.nome,'pt-BR'));
@@ -100,14 +103,14 @@ const topo = (extra = '') => { const {n,hoje} = diasDe(EU); return `<div class="
 const faixa = () => { const n = S.leituras.filter(l => l.pendente).length; return n ? `<p class="faixa">${n === 1 ? '1 leitura guardada aqui' : `${n} leituras guardadas aqui`}, esperando a internet</p>` : semRede ? `<p class="faixa">${semRede === 'servidor' ? `O ${NOME} não respondeu` : 'Sem internet'}: você vê a última cópia</p>` : ''; };
 
 function semanaVisual(q){
-  const seg = segunda(S.hoje), max = 2.3, alvo = 100/max, vale = ['valendo','encerrado'].includes(fase()), meta = S.desafio?.meta || 10;
+  const seg = segunda(S.hoje), max = 2.3, alvo = 100/max, vale = ['valendo','encerrado'].includes(fase()), muda = vale && (S.desafio.metas || []).findLast(m => m.desde > seg && m.desde <= somaDias(seg,6));
   const cols = SEMANA.map((_,i) => {
-    const d = somaDias(seg,i), n = pagsDia(q,d), ok = !vale || n >= meta, ehHoje = d === S.hoje;
+    const d = somaDias(seg,i), n = pagsDia(q,d), meta = vale ? metaDe(d) : 10, ok = !vale || n >= meta, ehHoje = d === S.hoje; // a linha é a meta de cada dia
     const h = n ? Math.min(100, n/(meta*max)*100) : alvo;
     const rot = `${SEMANA[i]}: ${d > S.hoje ? 'ainda não chegou' : n ? pgs(n) + (!vale ? '' : ok ? ', meta cumprida' : ', abaixo da meta') : 'sem leitura'}`;
     return `<div class="lombada ${n ? ok ? '' : 'falta' : 'vazia'} ${ehHoje?'hoje':''} ${ehHoje && novo && n?'cresceu':''}" style="height:${h}%;min-height:34px;background:${PANOS[i]}" role="img" aria-label="${rot}">${n?`<b>${n}</b><i></i>`:''}</div>`;
   }).join('');
-  return `${vale ? `<p class="legenda">meta: ${pgs(meta)} por dia</p>` : ''}<div class="semana">${vale ? `<div class="regua" style="bottom:${alvo}%"></div>` : ''}${cols}</div>
+  return `${vale ? `<p class="legenda">meta: ${pgs(metaDe(S.hoje))} por dia${!muda ? '' : muda.desde > S.hoje ? `, ${muda.meta} a partir de amanhã` : `, antes ${metaDe(somaDias(muda.desde,-1))}`}</p>` : ''}<div class="semana">${vale ? `<div class="regua" style="bottom:${alvo}%"></div>` : ''}${cols}</div>
   <div class="tabua"><div class="dias">${SEMANA.map((s,i) => somaDias(seg,i) === S.hoje ? '<b>hoje</b>' : `<span>${s}</span>`).join('')}</div></div>`;
 }
 function linhaRanking(x){
@@ -208,7 +211,7 @@ async function enviaEntrada(){
 /* ---------- telas ---------- */
 const entrada = () => {
   const v = estado === 'entrar' && chamado?.v, comeco = ['criar','entrar'].includes(modoAtual());
-  const chama = !v ? '' : `<div>${bolinha({nome:v.criador, cor:v.cor}, v.avatar, 'g')}</div><h1 class="menor">${v.so_quem_criou ? `${esc(v.criador)} chamou você para ler junto` : 'Um convite para ler junto'}</h1><p>${esc(v.nome)}${v.so_quem_criou ? '' : `, grupo de ${esc(v.criador)}`}, com ${plural(v.pessoas,'leitor','leitores')}.${v.tema ? ` Tema: ${esc(v.tema)}.` : ''}${v.meta ? ` Meta: ${pgs(v.meta)} por dia.` : ''}</p>`;
+  const chama = !v ? '' : `<div>${bolinha({nome:v.criador, cor:v.cor}, v.avatar, 'g')}</div><h1 class="menor">${v.so_quem_criou ? `${esc(v.criador)} chamou você para ler junto` : 'Um convite para ler junto'}</h1><p>${esc(v.nome)}${v.so_quem_criou ? '' : `, grupo de ${esc(v.criador)}`}, com ${plural(v.pessoas,'leitor','leitores')}.${v.tema ? ` Tema: ${esc(v.tema)}.` : ''}${v.meta ? ` Meta: ${pgs(v.meta)} por dia${v.meta_nova ? `, ${v.meta_nova} a partir de amanhã` : ''}.` : ''}${v.comeca ? ` Começa segunda, ${diaCurto(v.comeca)}.` : ''}</p>`;
   return `<div class="entrada"><div class="miolo">${v && comeco ? chama : `<h1>${NOME}</h1>${comeco ? '<p>Desafio de leitura entre amigos, página por página.</p>' : ''}`}${estado === 'entrar' && chamado?.invalido && comeco ? '<p role="status">Esse convite não vale mais. Peça um novo a quem chamou você.</p>' : ''}
   ${estado === 'abrindo' ? '<p>Abrindo…</p>' : estado === 'parado' ? `<p role="alert">${esc(erroEntrada)}</p>${bt('tentar','Tentar de novo','cheio largo')}` : entradas[modoAtual()]()}${estado === 'entrar' && comeco ? botaoInstalar('texto') : ''}</div></div>`;
 };
@@ -216,11 +219,11 @@ const entrada = () => {
 /* ---------- Hoje: o registro já está aberto ---------- */
 const inacabado = id => S.meu[id] && S.meu[id].pag < S.meu[id].total;
 const livroDaVez = () => inacabado(reg.livro) && listaDe(reg.livro) === 'lendo' ? reg.livro : S.estante.lendo.find(inacabado) || null;
-const metaHoje = () => fase() === 'valendo' ? S.desafio.meta : 10;
+const metaHoje = () => fase() === 'valendo' ? metaDe(S.hoje) : 10;
 // Já vem na página que cumpre a meta de hoje; com ela cumprida, sugere mais uma vez o tanto da meta.
 const sugerida = id => { const m = metaHoje(), li = pagsDia(EU,S.hoje); return Math.min(paginasDe(id), progresso(id) + (li < m ? m - li : m)); };
 const contaReg = () => { const id = livroDaVez(), ini = progresso(id), total = paginasDe(id), ate = reg.ate ?? sugerida(id); return {id, ini, total, ate, lidas:ate - ini, vale:ate > ini && ate <= total}; };
-const bateu = () => fase() === 'valendo' && pagsDia(EU,S.hoje) >= S.desafio.meta;
+const bateu = () => fase() === 'valendo' && pagsDia(EU,S.hoje) >= metaHoje();
 function frasePagina(c){
   if (c.ate > c.total) return `Este livro tem ${pgs(c.total)}.`;
   if (c.lidas <= 0) return `Você parou na ${c.ini}. Até onde foi hoje?`;
@@ -229,7 +232,7 @@ function frasePagina(c){
   const fim = c.ate === c.total ? 'Você termina o livro. ' : '';
   if (!valeNo(S, c.id, S.grupo)) return `${fim}Não vale em ${esc(S.grupo.nome)}: conta no livro e no Day streak.`;
   if (fase() !== 'valendo') return `${fim}Fica registrada no livro.`;
-  const antes = pagsDia(EU,S.hoje), soma = antes + c.lidas, m = S.desafio.meta;
+  const antes = pagsDia(EU,S.hoje), soma = antes + c.lidas, m = metaHoje();
   return fim + (antes >= m ? 'A meta de hoje já valeu ponto.' : soma >= m ? 'Cumpre a meta de hoje.' : `Hoje: ${soma} de ${pgs(m)}.`);
 }
 // Livro ainda na primeira página e um número grande: quase sempre é um livro que a pessoa já vinha lendo. Antes de contar tudo como de hoje, perguntamos.
@@ -255,7 +258,7 @@ function cartaoFeito(){
   const junto = vale ? ranking().filter(r => r.pos === eu.pos && r.p.id !== EU && r.pts).map(r => r.p.nome) : [];
   const primeira = eu.pts === 1 && S.leituras.filter(x => x.quem === EU && !x.anulada).length === 1;
   const linha = l.pendente ? 'Guardada no aparelho, sem internet. Vai sozinha quando a conexão voltar, em até dois dias.' : l.fora ? `Ficou no livro e no Day streak. Este livro não vale em ${esc(S.grupo.nome)}.` : !vale ? contaPorque() : !eu.pts ? 'O primeiro ponto vem com a meta do dia.' : `${primeira ? 'Sua primeira leitura aqui já valeu 1 ponto.' : `${plural(eu.pts,'ponto','pontos')}, ${eu.pos}º lugar${junto.length ? ` com ${esc(lista(junto))}` : ''}.`}`;
-  return `<section class="cartao feito" aria-label="Leitura registrada"><div class="linhaflex" role="status"><span class="selo ${novo ? 'pula' : ''}">${ic(ok ? 'certo' : 'hoje')}</span><div class="cresce"><h2>${l.fora ? `${pgs(n)} registrada${n === 1 ? '' : 's'}` : !vale ? `${pgs(n)} hoje` : ok ? 'Meta de hoje cumprida' : `${falta(S.desafio.meta - n,'página','páginas')} hoje`}</h2><p>${linha}</p></div></div>
+  return `<section class="cartao feito" aria-label="Leitura registrada"><div class="linhaflex" role="status"><span class="selo ${novo ? 'pula' : ''}">${ic(ok ? 'certo' : 'hoje')}</span><div class="cresce"><h2>${l.fora ? `${pgs(n)} registrada${n === 1 ? '' : 's'}` : !vale ? `${pgs(n)} hoje` : ok ? 'Meta de hoje cumprida' : `${falta(metaHoje() - n,'página','páginas')} hoje`}</h2><p>${linha}</p></div></div>
     <div class="linhaflex qual">${capa(b,46)}<span class="cresce"><b>${esc(b.titulo)}</b><small>${pgs(l.paginas)}, ${l.ate === paginasDe(l.livro) ? 'até o fim do livro' : `até a ${l.ate}`}</small></span>${bt('corrigir',`${ic('desfaz')}Corrigir`,'fino corrige')}</div>
     <div class="tripla">${url ? `<button class="bt fino" data-a="verFoto" data-v="${l.id}">${ic('certo')}Ver foto</button>` : `<label class="bt fino" for="foto">${ic('foto')}Foto</label><input type="file" id="foto" accept="image/*" class="some">`}${bt('frase',`${ic('marca')}Frase`,'fino',l.livro)}${bt('compartilhar',`${ic('envia')}Compartilhar`,'fino',l.livro)}</div>
     <div class="miudos"><button data-a="lerMaisUm">Li mais um pouco</button></div></section>`;
@@ -276,10 +279,15 @@ function quemLeu(){
   const frase = !v.length ? 'Ninguém leu ainda hoje. Quem começa?' : v.length === ativos().length ? 'Todo o grupo já leu hoje.' : v.length > MAX ? `E mais ${v.length - MAX}.` : '';
   return `<section class="sec"><header><h2>Quem já leu hoje</h2>${bt('ir','Ver grupo','texto','grupo')}</header>${v.length ? `<ul class="quemleu">${v.slice(0, MAX).map(id => { const nome = id === EU ? 'Você' : esc(pessoa(id).nome); return `<li><button data-a="pessoa" data-v="${id}" aria-label="${nome}: ver o que leu hoje e o que está lendo">${avatar(id)}<span>${nome}</span></button></li>`; }).join('')}</ul>` : ''}${frase ? `<p>${frase}</p>` : ''}</section>`;
 }
+// A mudança de meta, para o grupo inteiro: um dia antes e na primeira semana dela.
+function mudancaMeta(dias){
+  const m = fase() === 'valendo' ? S.desafio.metas?.at(-1) : null; if (!m || m.desde <= somaDias(S.hoje,-dias)) return '';
+  return `${m.desde > S.hoje ? 'Amanhã a meta muda' : m.desde === S.hoje ? 'Hoje a meta mudou' : `A meta mudou ${dia(m.desde)}`}: de ${metaDe(somaDias(m.desde,-1))} para ${pgs(m.meta)} por dia.`;
+}
 function semanaMini(){
   if (fase() !== 'valendo') return '';
   const seg = segunda(S.hoje), d = S.desafio, feitas = metasSemana(EU,seg), frase = feitas >= d.freq ? `Semana completa: ${feitas} de ${d.freq} metas` : `${feitas} de ${d.freq} metas na semana`;
-  return `<div class="mini" aria-hidden="true">${SEMANA.map((s,i) => { const x = somaDias(seg,i), n = pagsDia(EU,x), ok = n >= d.meta, hoje = x === S.hoje; return `<span class="${hoje ? 'hoje' : ''}"><i class="${ok ? 'ok' : n ? 'meio' : ''} ${ok && hoje && novo ? 'cresceu' : ''}" style="${ok ? `background:${PANOS[i]}` : ''}">${n || ''}</i>${hoje ? 'hoje' : s}</span>`; }).join('')}</div><p class="metas">${frase}</p>`;
+  return `<div class="mini" aria-hidden="true">${SEMANA.map((s,i) => { const x = somaDias(seg,i), n = pagsDia(EU,x), ok = n >= metaDe(x), hoje = x === S.hoje; return `<span class="${hoje ? 'hoje' : ''}"><i class="${ok ? 'ok' : n ? 'meio' : ''} ${ok && hoje && novo ? 'cresceu' : ''}" style="${ok ? `background:${PANOS[i]}` : ''}">${n || ''}</i>${hoje ? 'hoje' : s}</span>`; }).join('')}</div><p class="metas">${frase}</p>`;
 }
 const quandoDesafio = () => { const d = S.desafio, f = fase(), resta = entre(S.hoje, fimDe(d)); return f === 'encerrado' ? `Encerrado em ${diaCurto(fimDe(d))}` : f === 'marcado' ? `Começa ${dia(d.inicio)}` : `Semana ${Math.min(d.semanas, Math.floor(entre(d.inicio,S.hoje)/7)+1)} de ${d.semanas}, ${resta ? falta(resta,'dia','dias').toLowerCase() : 'último dia'}`; };
 
@@ -289,7 +297,7 @@ const telas = {
     if (reg.feito && !S.leituras.some(l => l.id === reg.feito && !l.anulada)) reg.feito = null;
     if (!reg.feito && !reg.aberto && bateu()) reg.feito = S.leituras.find(l => l.quem === EU && l.dia === S.hoje && !l.anulada)?.id || null;
     const f = fase();
-    const aviso = f === 'marcado' ? `${esc(S.desafio.nome)} começa ${dia(S.desafio.inicio)}. O que você ler antes não pontua.` : f === 'encerrado' ? 'O desafio acabou. Você pode seguir lendo.' : '';
+    const aviso = f === 'marcado' ? S.desafio.adiado ? `O começo de ${esc(S.desafio.nome)} mudou para ${dia(S.desafio.inicio)}. A colocação começa do zero nesse dia.` : `${esc(S.desafio.nome)} começa ${dia(S.desafio.inicio)}. O que você ler antes não pontua.` : f === 'encerrado' ? 'O desafio acabou. Você pode seguir lendo.' : mudancaMeta(1);
     return `<header class="campo"><div class="dentro estreito">${topo()}${reg.feito ? cartaoFeito() : cartaoRegistro()}${semanaMini()}${aviso ? `<p class="metas">${aviso}</p>` : ''}${f === 'encerrado' ? bt('resultado','Ver resultado','fino largo') : ''}${f === 'valendo' || aviso ? '' : '<div class="respiro"></div>'}</div></header>${faixa()}
     <div class="corpo estreito">${perguntaVale()}${!S.grupo ? semGrupo() : ativos().length > 1 ? quemLeu() : ''}${reg.feito ? cartaoInstalar() : ''}</div>`;
   },
@@ -298,9 +306,9 @@ const telas = {
     if (!S.grupo) return `<header class="campo"><div class="dentro estreito" style="padding-bottom:20px">${topo()}<h1>Grupo</h1></div></header>${faixa()}<div class="corpo estreito">${semGrupo()}</div>`;
     const d = S.desafio, f = fase(), adm = euAdmin(), so = ativos().length === 1, r = ranking(), eu = r.findIndex(x => x.p.id === EU), curto = r.length <= 6 || ui.ranking === S.grupo.id ? r : eu < 5 ? r.slice(0,5) : [...r.slice(0,5), r[eu]];
     const outros = S.grupos.length > 1 ? `<div class="abas" role="group" aria-label="Seus grupos">${S.grupos.map(g => `<button class="chip" style="border-color:#ffffff80" data-a="trocaGrupo" data-v="${g.id}" aria-pressed="${g.id===S.grupo.id}">${esc(g.nome)}</button>`).join('')}</div>` : '';
-    return `<header class="campo"><div class="dentro estreito">${topo(denunciasEm(S.grupo.id) ? `<button class="redondo" data-a="cuidar" aria-label="Cuidar do grupo, ${plural(denunciasEm(S.grupo.id),'denúncia','denúncias')} para ver">${ic('engrenagem')}<i class="ponto"></i></button>` : icone('cuidar','engrenagem','Cuidar do grupo'))}${outros}<div class="linhaflex cabeca"><div class="cresce"><small>${esc(S.grupo.nome)}${S.grupo.tema ? `, tema: ${esc(S.grupo.tema)}` : ''}</small><h1>${d ? esc(d.nome) : 'Sem desafio ainda'}</h1><p>${d ? `${quandoDesafio()}. ${pgs(d.meta)} por dia, ${d.freq}× por semana.` : adm ? 'Escolha a meta e comece.' : 'Um admin ainda vai preparar o desafio.'}</p></div>${d ? `<button data-a="trofeuVer" aria-label="Ver o troféu e as regras">${medalha(d.trofeu,84)}</button>` : ''}</div>
+    return `<header class="campo"><div class="dentro estreito">${topo(denunciasEm(S.grupo.id) ? `<button class="redondo" data-a="cuidar" aria-label="Cuidar do grupo, ${plural(denunciasEm(S.grupo.id),'denúncia','denúncias')} para ver">${ic('engrenagem')}<i class="ponto"></i></button>` : icone('cuidar','engrenagem','Cuidar do grupo'))}${outros}<div class="linhaflex cabeca"><div class="cresce"><small>${esc(S.grupo.nome)}${S.grupo.tema ? `, tema: ${esc(S.grupo.tema)}` : ''}</small><h1>${d ? esc(d.nome) : 'Sem desafio ainda'}</h1><p>${d ? `${quandoDesafio()}. ${pgs(metaDe(S.hoje))} por dia, ${d.freq}× por semana.` : adm ? 'Escolha a meta e comece.' : 'Um admin ainda vai preparar o desafio.'}</p></div>${d ? `<button data-a="trofeuVer" aria-label="Ver o troféu e as regras">${medalha(d.trofeu,84)}</button>` : ''}</div>
       ${!d && adm ? bt('novoDesafio','Preparar desafio','cheio largo') : f === 'encerrado' ? bt('resultado','Ver resultado','cheio largo') : ''}${so && adm ? bt('convidar',`${ic('convite')}Convidar amigos`,`${!d || f === 'encerrado' ? 'fino' : 'cheio'} largo`) : ''}</div></header>${faixa()}
-    <div class="corpo estreito"><section class="sec" aria-label="Colocação"><ol class="solto">${curto.map(linhaRanking).join('')}</ol>${curto.length < r.length ? bt('verRanking',`Ver os ${r.length}`,'fino largo') : ''}</section>
+    <div class="corpo estreito">${mudancaMeta(7) ? `<div class="bloco"><p>${mudancaMeta(7)} Os pontos já ganhos ficam.</p></div>` : ''}<section class="sec" aria-label="Colocação"><ol class="solto">${curto.map(linhaRanking).join('')}</ol>${curto.length < r.length ? bt('verRanking',`Ver os ${r.length}`,'fino largo') : ''}</section>
     <section class="sec"><header><h2>Mural</h2>${bt('frase',`${ic('marca')}Compartilhar frase`,'texto')}</header><div>${S.trechos.map(postHtml).join('') || '<p class="fraco">As frases que o grupo marcar aparecem aqui.</p>'}</div></section></div>`;
   },
   estante(){
@@ -474,13 +482,13 @@ const folhas = {
       p:`${S.grupo ? bt('frasePublica','Publicar no mural','vinho largo') : ''}${bt('frasePost',`${ic('envia')}Criar post`,`${S.grupo ? 'fino' : 'vinho'} largo`)}`};
   },
   trofeuVer(){
-    const d = S.desafio, f = fase(), n = ativos().length, premios = () => n < 3 ? 'Para quem terminar em 1º.' : `Ouro para o 1º lugar${n < 4 ? ' e prata para o 2º.' : ', prata para o 2º e bronze para o 3º.'}`;
+    const d = S.desafio, f = fase(), m = metaDe(S.hoje), n = ativos().length, premios = () => n < 3 ? 'Para quem terminar em 1º.' : `Ouro para o 1º lugar${n < 4 ? ' e prata para o 2º.' : ', prata para o 2º e bronze para o 3º.'}`;
     return {t:'Troféu e regras', c:`<div class="vitrine"><div class="trofeu">${medalha(d.trofeu,170)}${d.trofeu.frase ? `<q>${esc(d.trofeu.frase)}</q>` : ''}<small>${premios()} No empate, dividem o lugar.</small></div></div>
-      <ul class="regras"><li><b>${d.meta}</b><span>${d.meta === 1 ? 'página' : 'páginas'} no dia ${d.meta === 1 ? 'vale' : 'valem'} 1 ponto. Ler mais não rende extra.</span></li><li><b>${d.freq}×</b><span>por semana, no máximo</span></li><li><b>${d.semanas}</b><span>${d.semanas === 1 ? 'semana' : 'semanas'}, até ${diaCurto(fimDe(d))}</span></li></ul>`, p:euAdmin() && f !== 'encerrado' ? bt('trofeu','Mudar troféu','fino largo','atual') : ''};
+      <ul class="regras"><li><b>${m}</b><span>${m === 1 ? 'página' : 'páginas'} no dia ${m === 1 ? 'vale' : 'valem'} 1 ponto. Ler mais não rende extra.</span></li><li><b>${d.freq}×</b><span>por semana, no máximo</span></li><li><b>${d.semanas}</b><span>${d.semanas === 1 ? 'semana' : 'semanas'}, até ${diaCurto(fimDe(d))}</span></li></ul>${d.metas?.length ? `<p class="fraco">${d.metas.map(x => `${x.desde > S.hoje ? 'Amanhã a meta passa' : `Em ${diaCurto(x.desde)} a meta passou`} de ${metaDe(somaDias(x.desde,-1))} para ${pgs(x.meta)}.`).join(' ')} Cada dia conta pela meta que valia nele.</p>` : ''}`, p:euAdmin() && f !== 'encerrado' ? `${podeMeta() ? bt('mudaMeta','Mudar meta','fino largo') : ''}${bt('trofeu','Mudar troféu','fino largo','atual')}` : ''};
   },
   cuidar(){
     const adm = euAdmin(), px = S.proximo, f = fase(), livre = f === 'encerrado' || f === 'nenhum';
-    return {t:esc(S.grupo.nome), c:`<div>${denunciasEm(S.grupo.id) ? item('denuncias','bandeira',`${plural(denunciasEm(S.grupo.id),'denúncia','denúncias')} para ver`,'Decida o que fica e o que sai') : ''}${adm ? `${item('convidar','convite','Convidar amigos')}${f === 'marcado' ? item('editarMarcado','hoje','Editar desafio',esc(S.desafio.nome)) : ''}${item('novoDesafio','grupo',livre ? 'Desafio' : 'Próximo desafio',px ? `${esc(px.nome)}, ${livre ? 'pronto para começar' : 'guardado para depois'}` : livre ? 'Meta, duração, troféu e início' : 'Deixe pronto para quando este acabar')}` : ''}${item('admin','engrenagem',adm ? 'Pessoas e admins' : 'Quem é admin',plural(ativos().length,'leitor','leitores'))}${adm ? item('temaGrupo','estante','Tema do grupo',S.grupo.tema ? esc(S.grupo.tema) : 'Opcional') + item('nomeGrupo','mural','Mudar nome do grupo') : ''}${euCriador() ? '' : item('denunciar','bandeira','Denunciar este grupo','','grupo:'+S.grupo.id)}</div>`};
+    return {t:esc(S.grupo.nome), c:`<div>${denunciasEm(S.grupo.id) ? item('denuncias','bandeira',`${plural(denunciasEm(S.grupo.id),'denúncia','denúncias')} para ver`,'Decida o que fica e o que sai') : ''}${adm ? `${item('convidar','convite','Convidar amigos')}${f === 'marcado' ? item('editarMarcado','caneta','Editar desafio',`${pgs(S.desafio.meta)} por dia, ${S.desafio.freq}× por semana`) : podeMeta() ? item('mudaMeta','caneta','Mudar a meta',`${pgs(metaDe(S.hoje))} por dia${metaNova() ? `, ${metaNova().meta} a partir de amanhã` : ''}`) : ''}${podeAdiar() ? item('adiar','hoje',f === 'marcado' ? 'Mudar o começo' : 'Adiar o começo',`${f === 'marcado' ? 'Começa' : 'Começou'} ${dia(S.desafio.inicio)}`) : ''}${item('novoDesafio','grupo',livre ? 'Desafio' : 'Próximo desafio',px ? `${esc(px.nome)}, ${livre ? 'pronto para começar' : 'guardado para depois'}` : livre ? 'Meta, duração, troféu e início' : 'Deixe pronto para quando este acabar')}` : ''}${item('admin','engrenagem',adm ? 'Pessoas e admins' : 'Quem é admin',plural(ativos().length,'leitor','leitores'))}${adm ? item('temaGrupo','estante','Tema do grupo',S.grupo.tema ? esc(S.grupo.tema) : 'Opcional') + item('nomeGrupo','mural','Mudar nome do grupo') : ''}${euCriador() ? '' : item('denunciar','bandeira','Denunciar este grupo','','grupo:'+S.grupo.id)}</div>`};
   },
   post(f){
     const p = S.trechos.find(x => x.id === f.id); if (!p) return {t:'Comentários', c:'<p>Esta frase foi apagada.</p>'};
@@ -494,10 +502,22 @@ const folhas = {
       <div class="pilha"><p class="rot">Fita</p>${g('fita',FITAS,'cinco',(k,o) => `<span class="cor" style="background:${o[1]}"></span>`)}</div>
       <div class="pilha"><label for="frase">Frase</label><textarea id="frase" data-i="frase" maxlength="90">${esc(t.frase)}</textarea><small>Até 90 letras. Se quiser uma pronta, em latim:</small><div class="pilha" style="gap:6px">${FRASES.map(([l,p]) => `<button class="chip" data-a="fraseUsa" data-v="${l}" aria-pressed="${t.frase===l}"><span>${l} <span style="opacity:.8">(${p})</span></span></button>`).join('')}</div></div>`, p:bt('salvarTrofeu','Salvar troféu','vinho largo')};
   },
+  adiar(f){
+    const d = S.desafio, ja = fase() === 'valendo', n = ranking().reduce((s,x) => s + x.pts, 0), seg = [1,2,3,4].map(i => somaDias(segunda(S.hoje), 7*i));
+    return {t:ja ? 'Adiar o começo' : 'Mudar o começo', c:`<div class="pilha"><p class="rot">Começar na segunda-feira</p><div class="seg" role="group" aria-label="Começar na segunda-feira">${seg.map(x => `<button data-a="adiarSet" data-v="${x}" aria-pressed="${f.dia === x}">${diaCurto(x)}</button>`).join('')}</div></div>
+      ${ja ? `<div class="bloco"><p><b>${n ? `${n === 1 ? 'O ponto de agora sai' : `Os ${n} pontos de agora saem`} da colocação.` : 'A colocação recomeça.'}</b> Todos começam do zero em ${diaCurto(f.dia)}, e isso não dá para desfazer.</p></div>` : ''}
+      <p>Leituras, livros e Day streak ficam. O desafio segue com ${plural(d.semanas,'semana','semanas')}, até ${diaCurto(somaDias(f.dia, d.semanas*7 - 1))}.</p>${ja ? '<p class="fraco">Até lá, dá para mudar também a meta em “Editar desafio”.</p>' : ''}<p class="erro" id="erroF" role="alert"></p>`,
+      p:bt('salvarAdiar',`${ja ? 'Adiar' : 'Mudar'} para ${diaCurto(f.dia)}`,'vinho largo','',f.dia === d.inicio ? 'disabled' : '')};
+  },
+  mudaMeta(f){
+    const hoje = metaDe(S.hoje), n = f.d.meta, volta = n === hoje, igual = n === (metaNova()?.meta ?? hoje);
+    return {t:'Mudar a meta', c:`${passo('meta',n,'páginas por dia',n === 1 ? 'página por dia' : 'páginas por dia')}<p>${volta ? `É a meta de hoje.${metaNova() ? ' A mudança de amanhã deixa de valer.' : ''}` : `Vale a partir de amanhã, ${dia(somaDias(S.hoje,1))}. Hoje ainda conta com ${pgs(hoje)}, e os pontos já ganhos ficam.`}</p><p class="fraco">O grupo inteiro vê a mudança. Dias por semana e duração seguem iguais.</p><p class="erro" id="erroF" role="alert"></p>`,
+      p:bt('salvarMeta',igual ? `Mudar para ${pgs(n)}` : volta ? `Ficar com ${pgs(n)}` : `Mudar para ${pgs(n)}`,'vinho largo','',igual ? 'disabled' : '')};
+  },
   desafio(f){
     const d = f.d;
     return {t:f.id ? 'Editar desafio' : 'Desafio', c:`<div class="pilha"><label for="dNome">Nome</label><input type="text" id="dNome" data-i="dNome" maxlength="40" value="${esc(d.nome)}" autocomplete="off"></div>${ajustesDesafio(d,f)}
-      <button class="item" data-a="trofeu" data-v="novo">${medalha(d.trofeu,52)}<span class="cresce"><b>Troféu</b><small>${esc(d.trofeu.frase)}</small></span>${ic('vai')}</button><p class="fraco">Depois que começa, meta e pontuação não mudam.</p><p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarDesafio',f.quando ? 'Começar desafio' : 'Guardar','vinho largo')};
+      <button class="item" data-a="trofeu" data-v="novo">${medalha(d.trofeu,52)}<span class="cresce"><b>Troféu</b><small>${esc(d.trofeu.frase)}</small></span>${ic('vai')}</button><p class="fraco">Depois que começa, só a meta por dia pode mudar.</p><p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarDesafio',f.quando ? 'Começar desafio' : 'Guardar','vinho largo')};
   },
   admin(){
     const c = euCriador(), adm = euAdmin(), g = S.grupo;
@@ -547,6 +567,8 @@ const folhas = {
 };
 const fuso = () => { try{ return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'; }catch{ return 'America/Sao_Paulo'; } };
 const ajustesDesafio = (d,f) => `${passo('meta',d.meta,'páginas por dia',d.meta === 1 ? 'página por dia' : 'páginas por dia')}${passo('freq',d.freq,'dias por semana',d.freq === 1 ? 'vez por semana' : 'vezes por semana')}${passo('semanas',d.semanas,'semanas',d.semanas === 1 ? 'semana' : 'semanas')}${f.quando ? `<div class="seg" role="group" aria-label="Quando começa">${[['nesta','Nesta semana',(n => n ? `restam ${plural(n + 1,'dia','dias')}` : 'só hoje')(entre(S.hoje, somaDias(segunda(S.hoje),6)))],['proxima','Na segunda',diaCurto(somaDias(segunda(S.hoje),7))]].map(([v,t,q]) => `<button data-a="gQuando" data-v="${v}" aria-pressed="${f.quando===v}">${t}<br><small>${q}</small></button>`).join('')}</div>` : ''}`;
+const podeMeta = () => euAdmin() && fase() === 'valendo' && !!S.desafio.metas && S.hoje < fimDe(S.desafio); // no último dia já não há amanhã
+const podeAdiar = () => euAdmin() && ['valendo','marcado'].includes(fase()) && S.desafio.adiado !== undefined; // o campo chega com a migração lectio_meta_e_inicio
 const mandaDesafio = (g,d,id = null) => ({p_grupo:g, p_nome:d.nome.trim() || 'Desafio', p_meta:d.meta, p_freq:d.freq, p_semanas:d.semanas, p_medalha:d.trofeu.medalha, p_metal:'ouro', p_fita:d.trofeu.fita, p_frase:d.trofeu.frase, p_desafio:id});
 const previa = t => `${medalha(t,168)}<q>${esc(t.frase||'Sua frase aqui')}</q>`;
 function lendoComigo(b){ const k = chaveLivro(b), n = ativos().filter(p => p.id !== EU && p.livro && (chaveLivro(livro(p.livro)) === k || (b.google || b.google_id) && livro(p.livro).google === (b.google || b.google_id))).map(p => p.nome); return n.length ? `<p class="fraco">${esc(lista(n))} ${n.length>1?'estão lendo':'está lendo'} este agora.</p>` : ''; }
@@ -912,6 +934,10 @@ const acoes = {
     return pede('salvar_trofeu',manda(f.t),() => { ui.pilha.pop(); scrollTo(0,0); avisa('Troféu atualizado', () => pede('salvar_trofeu',manda(a))); });
   },
   trofeuVer: () => abre('trofeuVer'), cuidar: () => abre('cuidar'),
+  mudaMeta(){ abre('mudaMeta',{d:{meta:metaNova()?.meta ?? metaDe(S.hoje)}}); },
+  salvarMeta(){ const n = folhaAtual().d.meta, volta = n === metaDe(S.hoje); return pede('mudar_meta',{p_desafio:S.desafio.id, p_meta:n},() => { fecha(); avisa(volta ? `A meta continua em ${pgs(n)}` : `A partir de amanhã, ${pgs(n)} por dia`); }); },
+  adiar(){ const prox = somaDias(segunda(S.hoje),7); abre('adiar',{dia:S.desafio.inicio > S.hoje ? S.desafio.inicio : prox}); }, adiarSet(v){ folhaAtual().dia = v; pintaFolha(); },
+  salvarAdiar(){ const v = folhaAtual().dia; return pede('adiar_desafio',{p_desafio:S.desafio.id, p_inicio:v},() => { fecha(); avisa(`O desafio começa ${dia(v)}`); }); },
   novoDesafio(){ const livre = ['nenhum','encerrado'].includes(fase()); abre('desafio',{quando:livre ? 'nesta' : null, d:structuredClone(S.proximo || {...PADRAO, nome:S.desafio ? 'Novo desafio' : PADRAO.nome})}); },
   editarMarcado(){ abre('desafio',{id:S.desafio.id, d:structuredClone(S.desafio)}); },
   menos(v){ ajusta(v,-1); }, mais(v){ ajusta(v,1); },

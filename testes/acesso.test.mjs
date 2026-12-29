@@ -34,7 +34,7 @@ test('sem login não se lê nem se chama nada', async () => {
 });
 test('convite sem conta: só com o código certo, e só o necessário', async () => {
   const cod = (await db.sql('select codigo from public.convites where grupo = $1', [G]))[0].codigo, espia = async (c, papel = 'anon') => (await db.como(null, 'select public.espiar_convite($1) v', [c], papel))[0].v;
-  const v = await espia(cod); assert.deepEqual(Object.keys(v).sort(), ['avatar', 'cor', 'criador', 'meta', 'nome', 'pessoas', 'so_quem_criou', 'tema']); assert.ok(!JSON.stringify(v).match(/[0-9a-f]{8}-[0-9a-f]{4}/), 'nenhum código interno');
+  const v = await espia(cod); assert.deepEqual(Object.keys(v).sort(), ['avatar', 'comeca', 'cor', 'criador', 'meta', 'meta_nova', 'nome', 'pessoas', 'so_quem_criou', 'tema']); assert.ok(!JSON.stringify(v).match(/[0-9a-f]{8}-[0-9a-f]{4}/), 'nenhum código interno');
   assert.deepEqual(await espia(` ${cod.toUpperCase()} `), v); for (const c of ['', null, cod.slice(0, 19), '%', cod.replace(/.$/, x => x === '0' ? '1' : '0')]) assert.equal(await espia(c), null, String(c));
   await falha(db.como(null, 'select privado.por_foto(gen_random_uuid(), null)', [], 'anon'), /permission denied/); await falha(db.como(null, 'select public.por_foto(gen_random_uuid(), null)', [], 'anon'), /permission denied/);
   const dono = (await db.sql('select criador from public.grupos where id = $1', [G]))[0].criador; assert.equal(v.criador, (await db.sql('select nome from public.perfis where id = $1', [dono]))[0].nome);
