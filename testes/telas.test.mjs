@@ -27,6 +27,8 @@ async function aparelho(id, {memoria = {}, caminho = '/'} = {}){
     async toca(ac, v){ const e = await espera(() => { const e = a.el(ac, v); return e && !e.disabled && !d.body.classList.contains('ocupado') && e; }, `botão ${ac} ${v ?? ''} em: ${a.texto('#folha[open]') || a.texto('#tela')}`); e.click(); await new Promise(r => setTimeout(r, 5)); await espera(() => !d.body.classList.contains('ocupado'), 'terminar ' + ac); },
     escreve(sel, v){ const e = d.querySelector(sel); assert.ok(e, sel); e.value = v; e.dispatchEvent(new w.Event('input', {bubbles: true})); },
     le: (t, s) => espera(() => a.texto(s).includes(t), `"${t}"`).catch(e => { e.message += ` | ${s || 'página'}: ${a.texto(s).slice(0, 600)} | tela: ${a.texto('#tela').slice(0, 300)} | erros: ${erros.join(' / ')}`; throw e; }),
+    // Preenche e envia o formulário de entrada, como o botão ou o Enter fariam.
+    async envia(campos){ await espera(() => d.querySelector('#formE'), 'formulário em: ' + a.texto('#tela')); for (const [k, v] of Object.entries(campos)) a.escreve('#' + k, v); await espera(() => !d.body.classList.contains('ocupado')); d.querySelector('#formE').requestSubmit(); await new Promise(r => setTimeout(r, 5)); await espera(() => !d.body.classList.contains('ocupado'), 'enviar'); },
     memoria: () => Object.fromEntries(Object.keys(w.localStorage).map(k => [k, w.localStorage.getItem(k)])), fecha: () => { w.close(); },
   };
   return a;
@@ -69,10 +71,10 @@ test('sem internet: o app abre, guarda a leitura e envia sozinho depois', async 
 
 test('entrada: volta do Google com o código e a sessão fica guardada', async () => {
   const id = await db.pessoa('Olga'); srv.codigos.set('abc', id);
-  const a = await aparelho(null); await a.le('Entrar com o Google'); await a.toca('entrar'); const m = a.memoria(); assert.ok(Object.keys(m).some(k => k.includes('code-verifier')), Object.keys(m).join());
+  const a = await aparelho(null); await a.le('Continuar com o Google'); await a.toca('google'); const m = a.memoria(); assert.ok(Object.keys(m).some(k => k.includes('code-verifier')), Object.keys(m).join());
   const b = await aparelho(null, {memoria: m, caminho: '/?code=abc'}); await b.le('Leia com seus amigos'); assert.equal(b.w.location.search, ''); assert.ok(b.memoria()['lectio:sessao']);
   const c = await aparelho(null, {caminho: '/?code=abc'}); await c.le('A entrada terminou em outra janela'); // voltou num navegador que não começou a entrada
-  const i = await aparelho(null, {caminho: '/index.html'}); await i.le('Entrar com o Google'); assert.equal(i.w.eval('RAIZ'), srv.url + '/lectio/'); // a volta é sempre a pasta
+  const i = await aparelho(null, {caminho: '/index.html'}); await i.le('Continuar com o Google'); assert.equal(i.w.eval('RAIZ'), srv.url + '/lectio/'); // a volta é sempre a pasta
   const d = await aparelho(null, {caminho: '/?error=access_denied&error_description=x'}); await d.le('O Google não concluiu a entrada');
 });
 
@@ -98,4 +100,58 @@ test('listas: mover, desfazer, fila, terminar o livro e acertar as páginas', as
 test('catálogo fora do ar: avisa e deixa cadastrar à mão; nome com código não vira página', async () => {
   const id = await db.pessoa('<img src=x onerror=alert(1)>'); srv.falta = 'cota'; const a = await aparelho(id, {caminho: '/#estante'}); await espera(() => a.d.querySelector('#busca')); a.escreve('#busca', 'dom casmurro'); await a.le('atingiu o limite'); assert.ok(a.el('manual')); srv.falta = null;
   await a.toca('ir', 'perfil'); assert.equal(a.d.querySelectorAll('#tela img').length, 0); assert.equal(srv.buscas > 0, true); assert.deepEqual(a.erros, []);
+});
+
+/* ---------- conta por e-mail ---------- */
+const modoServidor = o => Object.assign(srv, {google: true, autoconfirma: false, envia: true}, o);
+const ultimo = () => new URL(srv.emails.at(-1).link).hash;
+
+test('conta por e-mail sem confirmação: cria com nome, aceita o convite, sai e entra de novo', async () => {
+  modoServidor({autoconfirma: true, envia: false}); await db.relogio(sp(HOJE)); const dona = await db.pessoa('Rosa'), g = await db.grupo(dona);
+  const a = await aparelho(null, {caminho: '/#convite=' + g.codigo}); await a.le('Crie sua conta ou entre para ver o grupo'); await a.le('não dá para recuperar a senha');
+  await a.envia({eNome: 'Téo Lima', eEmail: 'Teo@Exemplo.com ', eSenha: 'uma senha boa'}); await a.le('Rosa criou este grupo', '#folha'); await a.toca('aceitar'); await a.le('Você entrou em Amici');
+  assert.equal((await db.sql(`select p.nome from public.perfis p join auth.users u on u.id = p.id where u.email = 'Teo@Exemplo.com'`))[0].nome, 'Téo Lima');
+  assert.equal(srv.emails.length, 0); assert.ok(!JSON.stringify(a.memoria()).includes('uma senha boa'));
+  await a.toca('ir', 'perfil'); await a.toca('sair'); await a.toca('confirmado'); await a.le('Esqueci minha senha'); // quem já entrou aqui vê "Entrar"
+  await a.envia({eEmail: 'teo@exemplo.com', eSenha: 'errada'}); await a.le('E-mail ou senha não conferem', '#erroE'); assert.equal(a.d.querySelector('#eSenha').getAttribute('aria-invalid'), 'true');
+  assert.equal(a.d.querySelector('#eEmail').value, 'teo@exemplo.com');
+  await a.envia({eSenha: 'uma senha boa'}); await a.le('Hoje são 10 páginas');
+  const b = await aparelho(null); await b.envia({eNome: 'Outro', eEmail: 'teo@exemplo.com', eSenha: 'outra senha'}); await b.le('Já existe uma conta com esse e-mail', '#erroE'); assert.deepEqual([...a.erros, ...b.erros], []);
+});
+
+test('conta por e-mail com confirmação: o link entra em qualquer navegador e não vale duas vezes na tela', async () => {
+  modoServidor(); srv.emails.length = 0; await db.relogio(sp(HOJE)); const g = await db.grupo(await db.pessoa('Sara'));
+  const a = await aparelho(null, {caminho: '/#convite=' + g.codigo}); await a.envia({eNome: 'Ugo', eEmail: 'ugo@exemplo.com', eSenha: '12345678'}); await a.le('Confirme seu e-mail'); assert.equal(srv.emails.length, 1); assert.equal(srv.emails[0].email, 'ugo@exemplo.com'); assert.ok(srv.emails[0].link.startsWith(srv.url + '/lectio/#'));
+  await a.toca('reenviar'); await a.le('Link enviado de novo'); assert.equal(srv.emails.length, 2);
+  await a.toca('modoE', 'entrar'); await a.envia({eSenha: '12345678'}); await a.le('Confirme seu e-mail'); // ainda não abriu o link
+  const outro = await aparelho(null, {caminho: '/' + ultimo()}); await outro.le('Leia com seus amigos'); assert.equal(outro.w.location.hash, ''); // outro navegador: entra, mas o convite ficou no primeiro
+  await a.toca('modoE', 'entrar'); await a.envia({eSenha: '12345678'}); await a.le('Sara criou este grupo', '#folha');
+  // mesmo e-mail outra vez: a tela não revela que a conta existe
+  const n = srv.emails.length, b = await aparelho(null); await b.envia({eNome: 'X', eEmail: 'ugo@exemplo.com', eSenha: '87654321'}); await b.le('Se você já tinha uma conta'); assert.equal(srv.emails.length, n);
+  const v = await aparelho(null, {caminho: '/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid'}); await v.le('Esse link já foi usado ou venceu', '#erroE'); assert.equal(v.w.location.hash, '');
+  assert.deepEqual([...a.erros, ...outro.erros, ...b.erros, ...v.erros], []);
+});
+
+test('esqueci a senha: com envio troca pelo link; sem envio a tela diz que não dá', async () => {
+  modoServidor({autoconfirma: true}); srv.emails.length = 0; const a = await aparelho(null); await a.envia({eNome: 'Vera', eEmail: 'vera@exemplo.com', eSenha: 'primeira1'}); await a.le('Leia com seus amigos');
+  const b = await aparelho(null); await b.toca('modoE', 'entrar'); await b.toca('modoE', 'esqueci'); await b.envia({eEmail: 'ninguem@exemplo.com'}); await b.le('Se existe uma conta com'); assert.equal(srv.emails.length, 0);
+  await b.toca('modoE', 'esqueci'); await b.envia({eEmail: 'vera@exemplo.com'}); await b.le('Se existe uma conta com'); assert.equal(srv.emails[0].tipo, 'recovery');
+  const c = await aparelho(null, {caminho: '/' + ultimo()}); await c.le('Escolha uma senha nova'); await c.envia({eSenha: 'curta'}); await c.le('pelo menos 8', '#erroE'); await c.envia({eSenha: 'primeira1'}); await c.le('Essa já é a sua senha', '#erroE');
+  await c.envia({eSenha: 'segunda22'}); await c.le('Leia com seus amigos'); assert.equal(srv.contas.get('vera@exemplo.com').senha, 'segunda22');
+  modoServidor({envia: false}); const d = await aparelho(null); await d.toca('modoE', 'entrar'); await d.toca('modoE', 'esqueci'); await d.le('Ainda não dá para trocar a senha'); assert.equal(d.d.querySelector('#formE'), null);
+  assert.deepEqual([...a.erros, ...b.erros, ...c.erros, ...d.erros], []);
+});
+
+test('entrada: erros claros, campos para o gerenciador de senhas e Google desligado', async () => {
+  modoServidor({google: false, envia: false}); const a = await aparelho(null); await a.le('Crie uma senha'); const e = id => a.d.querySelector(id), erro = () => a.texto('#erroE');
+  assert.deepEqual(['#eNome', '#eEmail', '#eSenha'].map(i => e(i).autocomplete), ['name', 'username', 'new-password']); assert.equal(e('#eEmail').type, 'email');
+  for (const i of a.d.querySelectorAll('.entrada input')) assert.ok(a.d.querySelector(`label[for="${i.id}"]`), i.id);
+  await a.envia({}); assert.match(erro(), /Escreva seu nome/); assert.equal(a.d.activeElement.id, 'eNome');
+  await a.envia({eNome: 'Zé', eEmail: 'ze@exemplo'}); assert.match(erro(), /incompleto/); assert.equal(e('#eEmail').getAttribute('aria-invalid'), 'true'); assert.equal(e('#eNome').getAttribute('aria-invalid'), null);
+  await a.envia({eEmail: 'ze@exemplo.com', eSenha: '1234567'}); assert.match(erro(), /pelo menos 8/);
+  await a.toca('verSenha'); assert.equal(e('#eSenha').type, 'text'); assert.equal(e('#eSenha').value, '1234567');
+  await a.envia({eSenha: '12345678'}); await a.le('ainda não consegue mandar e-mail', '#erroE'); assert.equal((await db.sql(`select 1 from auth.users where email = 'ze@exemplo.com'`)).length, 0);
+  await a.toca('google'); await a.le('Google ainda não está pronta', '#erroE'); assert.equal(e('#eNome').value, 'Zé');
+  await a.toca('modoE', 'entrar'); assert.equal(e('#eSenha').autocomplete, 'current-password'); assert.equal(e('#eEmail').value, 'ze@exemplo.com');
+  srv.caiu = true; await a.envia({eSenha: '12345678'}); await a.le('Confira a internet', '#erroE'); srv.caiu = false; modoServidor(); assert.deepEqual(a.erros, []);
 });

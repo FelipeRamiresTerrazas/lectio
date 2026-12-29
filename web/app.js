@@ -16,6 +16,7 @@ const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platfo
 
 let S = null, EU = null, estado = 'abrindo', erroEntrada = '', semRede = false, ocupado = false, pedeInstalar = null;
 let ui = {aba:'hoje', lista:'lendo', busca:'', pilha:[]}, modo = Guarda.le('modo') || 'auto';
+const ent = {modo:null, nome:'', email:''}; // tela de entrada: o que já foi digitado (a senha nunca fica guardada)
 let desfaz = null, relogio = 0, novo = false;
 
 /* ---------- o que veio do servidor, arrumado para as telas ---------- */
@@ -107,9 +108,55 @@ function cartaoInstalar(){
   return '';
 }
 
+/* ---------- entrada ---------- */
+const G = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+const erroE = () => `<p class="erro" id="erroE" role="alert">${esc(erroEntrada)}</p>`;
+const cEmail = () => `<div class="pilha"><label for="eEmail">E-mail</label><input id="eEmail" name="email" type="email" value="${esc(ent.email)}" data-i="ent" data-c="email" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="254" required aria-describedby="erroE"></div>`;
+const cSenha = (rot, nova) => `<div class="pilha"><label for="eSenha">${rot}</label><div class="senha"><input id="eSenha" name="password" type="password" autocomplete="${nova ? 'new' : 'current'}-password" autocapitalize="none" spellcheck="false" maxlength="72" ${nova ? 'minlength="8"' : ''} required aria-describedby="erroE${nova ? ' dSenha' : ''}"><button type="button" data-a="verSenha" aria-pressed="false" aria-label="Mostrar a senha">Mostrar</button></div>${nova ? `<small id="dSenha">Pelo menos 8 caracteres.${window.LECTIO.enviaEmail ? '' : ' Guarde bem: por enquanto não dá para recuperar a senha.'}</small>` : ''}</div>`;
+const formE = (dentro, botao) => `<form id="formE" class="pilha" novalidate>${dentro}${erroE()}<button class="bt cheio largo">${botao}</button></form>`;
+const escolhas = m => `<div class="seg" role="group" aria-label="Como entrar">${[['criar','Criar conta'],['entrar','Entrar']].map(([k,t]) => `<button data-a="modoE" data-v="${k}" aria-pressed="${k === m}">${t}</button>`).join('')}</div>`;
+const comGoogle = () => `<p class="ou"><span>ou</span></p><button class="google" data-a="google">${G}<span>Continuar com o Google</span></button>`;
+const titulo = t => `<h2 id="tituloE" tabindex="-1">${t}</h2>`;
+const modoAtual = () => ent.modo || (Guarda.le('conta') ? 'entrar' : 'criar'); // quem já entrou neste aparelho vê “Entrar” primeiro
+const entradas = {
+  criar: () => `${escolhas('criar')}${formE(`<div class="pilha"><label for="eNome">Seu nome</label><input id="eNome" name="name" type="text" value="${esc(ent.nome)}" data-i="ent" data-c="nome" autocomplete="name" maxlength="40" required aria-describedby="erroE"></div>${cEmail()}${cSenha('Crie uma senha', true)}`, 'Criar conta')}${comGoogle()}<small>O grupo vê seu nome, o que você está lendo e suas leituras. Seu e-mail e as outras listas ficam só com você.</small>`,
+  entrar: () => `${escolhas('entrar')}${formE(`${cEmail()}${cSenha('Senha')}`, 'Entrar')}<div>${bt('modoE','Esqueci minha senha','texto','esqueci')}</div>${comGoogle()}`,
+  esqueci: () => window.LECTIO.enviaEmail
+    ? `${titulo('Trocar a senha')}<p>Digite o e-mail da sua conta. Vamos mandar um link para você escolher outra senha.</p>${formE(cEmail(), 'Mandar o link')}<div>${bt('modoE','Voltar','texto','entrar')}</div>`
+    : `${titulo('Ainda não dá para trocar a senha')}<p>O Lectio ainda não envia e-mails, então não consegue mandar o link para uma senha nova. Fale com quem te convidou.</p>${bt('modoE','Voltar','cheio largo','entrar')}`,
+  linkSenha: () => `${titulo('Veja seu e-mail')}<p>Se existe uma conta com <b class="link">${esc(ent.email)}</b>, o link chega em alguns minutos. Ele abre o Lectio para você escolher a senha nova.</p>${erroE()}${bt('modoE','Voltar','cheio largo','entrar')}<div>${bt('modoE','Mandar de novo','texto','esqueci')}</div>`,
+  confira: () => `${titulo('Confirme seu e-mail')}<p>Abra o link que mandamos para <b class="link">${esc(ent.email)}</b>. Depois é só entrar aqui.</p><p>Não chegou? Veja também o spam. Se você já tinha uma conta com esse e-mail, entre com ela: nesse caso não mandamos nada.</p>${erroE()}${bt('modoE','Já confirmei, entrar','cheio largo','entrar')}<div class="linhaflex" style="flex-wrap:wrap">${bt('reenviar','Mandar de novo','texto')}${bt('modoE','Usar outro e-mail','texto','criar')}</div>`,
+  nova: () => `${titulo('Escolha uma senha nova')}${formE(`<input name="email" type="email" value="${esc(Dados.email || '')}" autocomplete="username" readonly hidden>${cSenha('Senha nova', true)}`, 'Salvar e entrar')}`,
+};
+function modoEntrada(m, erro = ''){ ent.modo = m; erroEntrada = erro; pinta(); scrollTo(0,0); ($('#tituloE') || $(`[data-a=modoE][data-v="${m}"]`))?.focus({preventScroll:true}); }
+function falhaCampo(id, m){ $('#erroE').textContent = m; const e = $('#' + id); e.setAttribute('aria-invalid','true'); e.focus(); }
+async function enviaEntrada(){
+  const modo = modoAtual(), v = id => $('#' + id)?.value ?? null, nome = v('eNome')?.trim(), email = v('eEmail')?.trim(), senha = v('eSenha');
+  erroEntrada = ''; $('#erroE').textContent = ''; document.querySelectorAll('#formE [aria-invalid]').forEach(e => e.removeAttribute('aria-invalid'));
+  if (nome === '') return falhaCampo('eNome','Escreva seu nome. É assim que o grupo vai ver você.');
+  if (email != null && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return falhaCampo('eEmail', email ? 'Esse e-mail parece incompleto.' : 'Escreva seu e-mail.');
+  if (senha === '') return falhaCampo('eSenha', modo === 'entrar' ? 'Escreva sua senha.' : 'Escolha uma senha.');
+  if (senha != null && modo !== 'entrar' && senha.length < 8) return falhaCampo('eSenha','A senha precisa ter pelo menos 8 caracteres.');
+  if (email != null) ent.email = email; if (nome) ent.nome = nome;
+  let entrou = false;
+  await faz(async () => {
+    try{
+      if (modo === 'criar'){ entrou = await Dados.criaConta(nome, email, senha); if (!entrou) modoEntrada('confira'); }
+      else if (modo === 'entrar'){ await Dados.entraEmail(email, senha); entrou = true; }
+      else if (modo === 'esqueci'){ await Dados.pedeSenha(email); modoEntrada('linkSenha'); }
+      else if (modo === 'nova'){ await Dados.trocaSenha(senha); entrou = true; }
+    }catch(e){
+      if (e.codigo === 'email_not_confirmed') return modoEntrada('confira');
+      if (e.codigo === 'invalid_credentials') $('#eSenha').setAttribute('aria-invalid','true');
+      throw e;
+    }
+  });
+  if (entrou) return abreApp(); // fora do faz: o convite guardado faz o próprio pedido
+}
+
 /* ---------- telas ---------- */
-const entrada = () => `<div class="entrada"><div class="miolo"><div class="lombadas" aria-hidden="true">${[62,100,78,46,88,70,55].map((h,i) => `<div class="lombada" style="height:${h}%;background:${PANOS[i]}"><i></i></div>`).join('')}</div><p class="pe">${Guarda.le('convite') ? 'Você recebeu um convite. Entre para ver o grupo.' : 'Desafio de leitura entre amigos.'}</p><h1>Lectio</h1>
-  ${estado === 'abrindo' ? '<p>Abrindo…</p>' : estado === 'parado' ? `<p role="alert">${esc(erroEntrada)}</p>${bt('tentar','Tentar de novo','cheio largo')}` : `${erroEntrada ? `<p role="alert">${esc(erroEntrada)}</p>` : ''}${bt('entrar','Entrar com o Google','cheio largo')}<small>O Lectio recebe só seu nome e seu e-mail. O grupo vê seu nome, o que você está lendo e suas leituras; as outras listas ficam só com você.</small>`}</div></div>`;
+const entrada = () => `<div class="entrada"><div class="miolo"><div class="lombadas" aria-hidden="true">${[62,100,78,46,88,70,55].map((h,i) => `<div class="lombada" style="height:${h}%;background:${PANOS[i]}"><i></i></div>`).join('')}</div><p class="pe">${Guarda.le('convite') ? 'Você recebeu um convite. Crie sua conta ou entre para ver o grupo.' : 'Desafio de leitura entre amigos.'}</p><h1>Lectio</h1>
+  ${estado === 'abrindo' ? '<p>Abrindo…</p>' : estado === 'parado' ? `<p role="alert">${esc(erroEntrada)}</p>${bt('tentar','Tentar de novo','cheio largo')}` : `${entradas[modoAtual()]()}`}</div></div>`;
 
 const telas = {
   hoje(){
@@ -301,7 +348,7 @@ const folhas = {
       ${adm && ['valendo','marcado'].includes(fase()) ? `<div>${bt('cancelar','Cancelar o desafio atual','texto')}</div>` : ''}<div>${bt('sairGrupo','Sair do grupo','texto')}</div>`};
   },
   convidar(){
-    return {t:'Convidar amigos', c:`<p>Quem abrir este link e entrar com o Google passa a fazer parte de <b>${esc(S.grupo.nome)}</b>.</p><p class="bloco link">${esc(linkConvite())}</p>
+    return {t:'Convidar amigos', c:`<p>Quem abrir este link e entrar na própria conta passa a fazer parte de <b>${esc(S.grupo.nome)}</b>.</p><p class="bloco link">${esc(linkConvite())}</p>
       <p class="fraco">Mande só para quem você quer no grupo. Se o link cair em outras mãos, troque: o antigo para de funcionar.</p>`, p:`${bt('mandarConvite',navigator.share ? 'Mandar link' : 'Copiar link','vinho largo')}${bt('trocarConvite','Trocar o link','texto largo')}`};
   },
   novoGrupo(f){ return {t:'Criar grupo', c:`${campo('gNome','Nome do grupo','nome',f.nome,'maxlength="40" placeholder="Ex.: Amici Librorum"')}<p class="fraco">Você vira admin e pode convidar quem quiser. Os dias do grupo viram à meia-noite deste aparelho (${esc(fuso().split('/').pop().replace(/_/g,' '))}).</p><p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarGrupo','Criar grupo','vinho largo')}; },
@@ -379,7 +426,7 @@ function avisa(txt, volta){
   ($('#folha').open ? $('#folha') : document.body).append(a); // por cima do painel aberto
   a.classList.add('on'); clearTimeout(relogio); relogio = setTimeout(() => a.classList.remove('on'), 7000);
 }
-const erroNaFolha = m => { const e = $('#erroF'); if (e) e.textContent = m; else avisa(m); };
+const erroNaFolha = m => { const e = $('#erroF') || $('#erroE'); if (e) e.textContent = m; else avisa(m); };
 
 /* ---------- ir ao servidor ---------- */
 async function recarrega(grupo){
@@ -413,7 +460,10 @@ const inteiro = v => /^\s*\d+\s*$/.test(String(v ?? '')) ? Number(v) : NaN;
 
 /* ---------- ações ---------- */
 const acoes = {
-  entrar: () => faz(() => Dados.entraGoogle()).then(() => { if (erroEntrada) pinta(); }),
+  google(){ const e = $('#erroE'); if (e) e.textContent = ''; return faz(() => Dados.entraGoogle()); },
+  modoE: v => modoEntrada(v),
+  verSenha(_, b){ const i = $('#eSenha'), ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; b.setAttribute('aria-pressed', ver); b.textContent = ver ? 'Ocultar' : 'Mostrar'; i.focus(); },
+  reenviar: () => faz(async () => { $('#erroE').textContent = ''; await Dados.reenviaLink(ent.email); avisa('Link enviado de novo'); }),
   tentar: () => comeca(),
   ir: v => ir(v), irFechar: v => { fecha(); ir(v); }, fechar: fecha, buscar(){ ir('estante'); $('#busca').focus(); },
   voltar(){ ui.pilha.pop(); pintaFolha(); },
@@ -526,7 +576,7 @@ const acoes = {
   nomeGrupo: () => abre('nome',{grupo:true, nome:S.grupo.nome}), meuNome: () => abre('nome',{nome:S.grupo ? pessoa(EU).nome : ''}),
   salvarNome(){ const f = folhaAtual(), n = (f.nome||'').trim(); if (!n) return erroNaFolha('Escreva um nome.'); return pede(f.grupo ? 'renomear_grupo' : 'salvar_perfil', f.grupo ? {p_grupo:S.grupo.id, p_nome:n} : {p_nome:n}, () => { ui.pilha.pop(); avisa('Nome salvo'); }); },
   resultado: () => abre('resultado'),
-  sair(){ const n = Dados.minhaFila().length; abre('confirma',{t:'Sair da conta', texto:n ? `Há ${plural(n,'leitura','leituras')} neste aparelho que ainda não foram enviadas. Se você sair agora, elas se perdem.` : 'Para voltar, é só entrar com o Google de novo.', botao:'Sair', faz:() => faz(async () => { await Dados.sai(); S = null; ui = {aba:'hoje', lista:'lendo', busca:'', pilha:[]}; foraDaConta(); })}); },
+  sair(){ const n = Dados.minhaFila().length; abre('confirma',{t:'Sair da conta', texto:n ? `Há ${plural(n,'leitura','leituras')} neste aparelho que ainda não foram enviadas. Se você sair agora, elas se perdem.` : 'Para voltar, é só entrar de novo com a mesma conta.', botao:'Sair', faz:() => faz(async () => { await Dados.sai(); S = null; ui = {aba:'hoje', lista:'lendo', busca:'', pilha:[]}; foraDaConta(); })}); },
   // troféu e desafio
   trofeu(v){ abre('trofeu',{alvo:v, t:{...(v === 'novo' ? folhaAtual().d.trofeu : S.desafio.trofeu)}}); },
   tset(v){ const [c,k] = v.split(':'); folhaAtual().t[c] = k; pintaFolha(); },
@@ -568,12 +618,14 @@ const digita = {
   buscaLer(v){ const f = folhaAtual(); f.q = v; const m = () => { if (folhaAtual() === f && $('#resLer')) $('#resLer').innerHTML = lerLista(f); }; procura(v, m); m(); },
   valorLer(v){ const f = folhaAtual(), n = Math.round(Number(v)) || 0; f.ate = f.modo === 'qtd' ? progresso(f.livro) + Math.max(0,n) : n; $('#contaLer').innerHTML = contaHtml(f); $('[data-a=salvarLer]').disabled = contaLer(f).lidas <= 0; },
   campo(v,e){ folhaAtual()[e.dataset.c] = v; },
+  ent(v,e){ ent[e.dataset.c] = v; },
   frase(v){ folhaAtual().t.frase = v; $('#previa').innerHTML = previa(folhaAtual().t); },
   dNome(v){ folhaAtual().d.nome = v; },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) acoes[b.dataset.a]?.(b.dataset.v, b); else if (e.target.id === 'folha') fecha(); });
 document.addEventListener('input', e => digita[e.target.dataset?.i]?.(e.target.value, e.target));
-document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return; e.preventDefault(); if (e.target.id === 'com') acoes.enviarCom(); else if (e.target.closest('#folha') && e.target.type !== 'search') $('#folha .fpe .vinho:not([disabled])')?.click(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.target.form) return; e.preventDefault(); if (e.target.id === 'com') acoes.enviarCom(); else if (e.target.closest('#folha') && e.target.type !== 'search') $('#folha .fpe .vinho:not([disabled])')?.click(); });
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'formE') enviaEntrada(); });
 document.addEventListener('change', async e => {
   if (e.target.id !== 'foto' || !e.target.files[0]) return;
   const f = folhaAtual();
@@ -585,7 +637,7 @@ document.addEventListener('change', async e => {
 $('#folha').addEventListener('cancel', e => { e.preventDefault(); ui.pilha.length > 1 ? acoes.voltar() : fecha(); });
 $('#folha').addEventListener('close', () => { document.body.append($('#aviso')); if (ui.pilha.length) ui.pilha = []; });
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (pegaConvite()) return comeca(); if (S && telas[h] && h !== ui.aba) ir(h); });
-matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => pinta());
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { if (estado === 'dentro') pinta(); }); // na entrada, redesenhar apagaria a senha digitada
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedeInstalar = e; if (S && !ui.pilha.length) pinta(); });
 addEventListener('online', () => sincroniza());
 let visto = 0;
@@ -596,14 +648,21 @@ setInterval(() => { if (!document.hidden && estado === 'dentro' && !ui.pilha.len
 function pegaConvite(){ const m = /convite=([0-9a-z]+)/i.exec(location.hash); if (!m) return false; Guarda.poe('convite', m[1].toLowerCase()); history.replaceState(null,'',location.pathname + location.search); return true; }
 async function comeca(){
   aplicaModo(); pegaConvite();
-  const h = location.hash.slice(1), q = new URLSearchParams(location.search + '&' + h), voltou = q.has('code'), erro = q.get('error_description') || q.get('error');
+  const h = location.hash.slice(1), q = new URLSearchParams(location.search), voltou = q.has('code'), erro = q.has('error');
   if (telas[h]) ui.aba = h;
-  const s = await Dados.inicia();
+  const link = await Dados.abreLink(), s = await Dados.inicia();
   if (voltou || erro) history.replaceState(null,'',location.pathname);
+  if (link?.tipo === 'recovery'){ estado = 'entrar'; return modoEntrada('nova'); }
+  if (link?.erro && !erro && !s){
+    ent.modo = 'entrar'; return foraDaConta(link.erro === 'rede' ? 'Sem internet para abrir o link. Tente de novo quando a conexão voltar.' : 'Esse link já foi usado ou venceu. Se você já confirmou o e-mail, é só entrar.');
+  }
   if (!s) return foraDaConta(erro ? 'O Google não concluiu a entrada. Tente de novo.' : voltou ? 'A entrada terminou em outra janela. Toque de novo para entrar por aqui.' : '');
-  const guardado = Guarda.le('painel');
-  if (guardado?.eu === s.user.id){ estado = 'dentro'; usa(guardado); tudo(); } // a última cópia aparece na hora
-  else { estado = 'abrindo'; pinta(); }
+  return abreApp();
+}
+async function abreApp(){ // já com a sessão aberta
+  const guardado = Guarda.le('painel'); Guarda.poe('conta', true); ent.modo = null; ent.nome = ent.email = ''; erroEntrada = '';
+  if (guardado?.eu === Dados.eu){ estado = 'dentro'; usa(guardado); tudo(); } // a última cópia aparece na hora
+  else { S = null; estado = 'abrindo'; pinta(); }
   let recusas = [];
   try{ recusas = await Dados.enviaFila(); await recarrega(); estado = 'dentro'; tudo(); fotos(); }
   catch(e){

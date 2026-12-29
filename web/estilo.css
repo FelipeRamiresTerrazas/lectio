@@ -105,7 +105,7 @@ small,.fraco{color:var(--fraco);font-size:14px}.campo small,.campo .fraco{color:
 
 /* formulários */
 label,.rot{font-weight:600;display:block}
-input[type=text],input[type=search],input[type=number],textarea{width:100%;min-height:48px;padding:11px 14px;border:1.5px solid var(--borda);border-radius:10px;background:var(--papel);font-size:16px}
+input[type=text],input[type=search],input[type=number],input[type=email],input[type=password],textarea{width:100%;min-height:48px;padding:11px 14px;border:1.5px solid var(--borda);border-radius:10px;background:var(--papel);font-size:16px}
 textarea{resize:vertical;min-height:84px}
 .busca{position:relative}.busca .ic{position:absolute;inset:12px auto auto 13px;color:var(--fraco)}.busca input{padding-inline-start:46px}
 .abas{display:flex;gap:8px;overflow-x:auto;margin-inline:-16px;padding:4px 16px;scrollbar-width:none}.abas::-webkit-scrollbar{display:none}
@@ -179,3 +179,21 @@ body.ocupado .fpe .bt:not(.texto){opacity:.6}
 .passos{counter-reset:p}.passos li{counter-increment:p;display:grid;grid-template-columns:30px minmax(0,1fr);padding:4px 0}.passos li::before{content:counter(p);font:22px/1.1 var(--t);color:var(--vinho)}
 select{font:inherit;color:inherit}
 .entrada small{color:var(--sobre2)}
+/* entrada: o fundo é vinho nos dois modos, então os campos trazem a própria cor de texto */
+@font-face{font-family:"Google Sans";font-weight:500;font-display:swap;src:url(fontes/google-sans.woff2) format("woff2")}
+.entrada .lombadas{height:clamp(56px,14dvh,130px)}.entrada h2{font-size:30px}
+.entrada .pilha{gap:6px}.entrada form.pilha{gap:14px}
+.entrada input{background:light-dark(#fff,#170a11);color:light-dark(#2a0f1c,#f8edf2);border-color:light-dark(#fff,#8d6d7d)}
+.entrada input[aria-invalid=true]{border-color:var(--marca);box-shadow:0 0 0 2px var(--marca)}
+.entrada :focus-visible{outline-color:var(--marca)}.entrada h2:focus{outline:0}
+.entrada .seg{background:#0004}.entrada .seg [aria-pressed=true]{background:#fff;color:#2a0f1c}
+.entrada .bt.texto{color:#fff;text-decoration:underline;text-underline-offset:3px;padding-inline:0;margin-inline-end:16px}
+.entrada .erro{background:light-dark(#fff,#2d0d08);color:var(--erro);padding:10px 14px;border-radius:10px;font-weight:600}.entrada .erro:empty{display:none}
+.senha{position:relative}.senha input{padding-inline-end:92px}
+.senha button{position:absolute;inset:2px 2px 2px auto;min-width:84px;text-align:center;font-weight:600;font-size:14px;color:light-dark(#6b1238,#ff9fc3)}
+.entrada .senha :focus-visible{outline-color:light-dark(#6b1238,#ffd93b)}
+.ou{display:flex;align-items:center;gap:12px;color:var(--sobre2);font-size:14px}.ou::before,.ou::after{content:"";flex:1;border-top:1px solid #ffffff40}
+/* botão do Google: tema claro, medidas e fonte das regras de marca deles, nos dois modos */
+.google{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;padding:0 12px;border-radius:10px;background:#fff;border:1px solid #747775;color:#1f1f1f;font:500 14px/20px "Google Sans",Figtree,sans-serif}
+.google svg{flex:none}
+body.ocupado .entrada :is(.cheio,.google){opacity:.6}

@@ -6,11 +6,11 @@ const w = p => new URL('../web/' + p, import.meta.url), m = p => new URL('../nod
 for (const d of ['icones', 'fontes', 'vendor']) mkdirSync(w(d), {recursive: true});
 
 copyFileSync(m('@supabase/supabase-js/dist/umd/supabase.js'), w('vendor/supabase.js'));
-for (const [de, para] of [['@fontsource/marcellus/files/marcellus-latin-400-normal', 'marcellus'], ['@fontsource-variable/figtree/files/figtree-latin-wght-normal', 'figtree'],
+for (const [de, para] of [['@fontsource/marcellus/files/marcellus-latin-400-normal', 'marcellus'], ['@fontsource/google-sans/files/google-sans-latin-500-normal', 'google-sans'], ['@fontsource-variable/figtree/files/figtree-latin-wght-normal', 'figtree'],
   ['@fontsource-variable/literata/files/literata-latin-wght-normal', 'literata'], ['@fontsource-variable/literata/files/literata-latin-wght-italic', 'literata-italico']]) copyFileSync(m(de + '.woff2'), w(`fontes/${para}.woff2`));
 
 // As licenças das fontes (OFL) e da biblioteca (MIT) pedem que o texto vá junto com a cópia.
-writeFileSync(w('vendor/LICENCAS.txt'), ['@fontsource/marcellus', '@fontsource-variable/figtree', '@fontsource-variable/literata', '@supabase/supabase-js'].map(p => `==== ${p} ====\n${readFileSync(m(p + '/LICENSE'), 'utf8').trim()}\n`).join('\n'));
+writeFileSync(w('vendor/LICENCAS.txt'), ['@fontsource/marcellus', '@fontsource/google-sans', '@fontsource-variable/figtree', '@fontsource-variable/literata', '@supabase/supabase-js'].map(p => `==== ${p} ====\n${readFileSync(m(p + '/LICENSE'), 'utf8').trim()}\n`).join('\n'));
 
 // Três lombadas numa prateleira; a do meio passa da linha da meta.
 const lombada = (x, y, l, cor) => `<path d="M${x} ${y + 10}q0-10 10-10h${l - 20}q10 0 10 10V372H${x}z" fill="${cor}"/><path d="M${x + l - 16} ${y + 4}q16-2 16 10V372h-16z" fill="#0002"/><path d="M${x} ${y + 48}h${l}v30H${x}z" fill="#ffd93b"/>`;

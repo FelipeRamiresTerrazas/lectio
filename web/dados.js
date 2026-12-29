@@ -1,6 +1,11 @@
 // Conversa com o servidor, cópia local da última tela e fila de leituras feitas sem internet.
 // Endereço da pasta do app, com barra no fim. É o que o Supabase aceita como volta do Google, mesmo se abrirem .../index.html.
 const RAIZ = new URL('./', location.href).href;
+// Link de e-mail (confirmar conta, trocar senha) volta com a sessão ou o erro depois do #. Sai do endereço antes de qualquer outra coisa.
+let VOLTA = (() => {
+  const h = new URLSearchParams(location.hash.slice(1)); if (!h.has('access_token') && !h.has('error')) return null;
+  history.replaceState(null, '', location.pathname + location.search); return Object.fromEntries(h);
+})();
 const Guarda = {
   le(k){ try{ return JSON.parse(localStorage.getItem('lectio:' + k)); }catch{ return null; } },
   poe(k, v){ try{ v == null ? localStorage.removeItem('lectio:' + k) : localStorage.setItem('lectio:' + k, JSON.stringify(v)); return true; }catch{ return false; } },
@@ -8,7 +13,10 @@ const Guarda = {
 
 const Dados = (() => {
   const sb = supabase.createClient(window.LECTIO.url, window.LECTIO.chave, {auth: {flowType: 'pkce', storageKey: 'lectio:sessao', detectSessionInUrl: true}});
-  let sessao = null;
+  // Só para pedir e-mails. O link precisa funcionar em qualquer navegador: no iPhone ele abre no Safari, não no app instalado, e o PKCE
+  // só conclui no mesmo lugar onde começou.
+  const porLink = supabase.createClient(window.LECTIO.url, window.LECTIO.chave, {auth: {flowType: 'implicit', storageKey: 'lectio:link', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false}});
+  let sessao = null, ajustes = null;
 
   // Três tipos de erro: regra (o banco recusou e diz por quê), sessão (precisa entrar de novo) e rede (tentar depois).
   function traduz(e){
@@ -18,6 +26,38 @@ const Dados = (() => {
     else if (e.code) x.tipo = 'regra', x.message = 'Não deu para salvar. Confira os dados e tente de novo.', console.error(e);
     else x.tipo = 'rede', x.message = 'Sem internet agora. Tente de novo quando a conexão voltar.';
     return x;
+  }
+  const CONTA = {
+    invalid_credentials: 'E-mail ou senha não conferem. Se você criou a conta pelo Google, entre por ele.',
+    user_already_exists: 'Já existe uma conta com esse e-mail. Use “Entrar”.', email_exists: 'Já existe uma conta com esse e-mail. Use “Entrar”.',
+    email_address_not_authorized: 'O Lectio ainda não consegue mandar e-mail para esse endereço. Avise quem te convidou.',
+    email_address_invalid: 'Esse e-mail não foi aceito. Confira se está escrito certo.', validation_failed: 'Confira o e-mail e a senha.',
+    signup_disabled: 'O Lectio não está aceitando contas novas agora.', email_provider_disabled: 'A entrada com e-mail está desligada agora.',
+    over_email_send_rate_limit: 'O Lectio mandou e-mails demais há pouco. Tente de novo daqui a uma hora.', over_request_rate_limit: 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.',
+    email_not_confirmed: 'Confirme seu e-mail antes de entrar.',
+    same_password: 'Essa já é a sua senha. Escolha outra.', user_banned: 'Essa conta está bloqueada.',
+  };
+  // Erros de conta têm código próprio; os textos do serviço vêm em inglês e não vão para a tela.
+  function traduzConta(e){
+    const x = new Error(CONTA[e.code]); x.tipo = 'regra'; x.codigo = e.code;
+    if (e.code === 'weak_password') x.message = e.reasons?.includes('pwned') ? 'Essa senha já apareceu em vazamentos. Escolha outra.' : 'Senha fraca. Use mais letras, números e símbolos.';
+    else if (x.message) return x;
+    else if (e.name === 'AuthRetryableFetchError' || !e.status) x.tipo = 'rede', x.message = 'Não deu para falar com o Lectio. Confira a internet e tente de novo.';
+    else if (e.name === 'AuthSessionMissingError' || e.status === 401 || e.status === 403) x.message = 'Esse link não vale mais. Peça outro.';
+    else x.message = 'Não deu certo agora. Tente de novo daqui a pouco.', console.error(e);
+    return x;
+  }
+  async function conta(pedido){
+    let r; try{ r = await pedido; }catch(e){ throw traduzConta({name: e.name}); }
+    if (r.error) throw traduzConta(r.error);
+    return r.data;
+  }
+  async function adota(s){ sessao = (await conta(sb.auth.setSession({access_token: s.access_token, refresh_token: s.refresh_token}))).session; }
+  // O próprio Supabase diz quais entradas estão ligadas. Se não responder, segue e deixa o erro aparecer no passo seguinte.
+  async function ligado(){
+    if (ajustes?.external?.google) return ajustes;
+    try{ const r = await fetch(window.LECTIO.url + '/auth/v1/settings', {headers: {apikey: window.LECTIO.chave}}); if (r.ok) ajustes = await r.json(); }catch{ throw traduzConta({}); }
+    return ajustes || {};
   }
   async function rpc(fn, args = {}){
     let r; try{ r = await sb.rpc(fn, args); }catch(e){ throw traduz({message: e.message}); }
@@ -55,10 +95,26 @@ const Dados = (() => {
   return {
     sb, rpc, enviaFila, minhaFila,
     get eu(){ return sessao?.user.id; }, get email(){ return sessao?.user.email; },
+    // Devolve de que link a pessoa veio ('signup', 'recovery') ou o erro dele.
+    async abreLink(){
+      const v = VOLTA; VOLTA = null; if (!v) return null;
+      if (!v.access_token) return {erro: v.error_code || v.error};
+      try{ await adota(v); return {tipo: v.type}; }catch(e){ return {erro: e.tipo === 'rede' ? 'rede' : 'link'}; }
+    },
     async inicia(){ const {data} = await sb.auth.getSession(); sessao = data.session || Guarda.le('sessao'); /* sem internet e com a sessão vencida, segue com a guardada */ sb.auth.onAuthStateChange((ev, s) => { if (s || ev === 'SIGNED_OUT') sessao = s; }); return sessao; },
+    async criaConta(nome, email, password){
+      const d = await conta(porLink.auth.signUp({email, password, options: {data: {nome}, emailRedirectTo: RAIZ}}));
+      if (d.session) await adota(d.session);
+      return !!d.session; // sem sessão: falta abrir o link que foi por e-mail
+    },
+    async entraEmail(email, password){ sessao = (await conta(sb.auth.signInWithPassword({email, password}))).session; },
+    reenviaLink: email => conta(porLink.auth.resend({type: 'signup', email, options: {emailRedirectTo: RAIZ}})),
+    pedeSenha: email => conta(porLink.auth.resetPasswordForEmail(email, {redirectTo: RAIZ})),
+    trocaSenha: password => conta(sb.auth.updateUser({password})),
     async entraGoogle(){
+      if ((await ligado()).external?.google === false) throw Object.assign(new Error('A entrada com o Google ainda não está pronta. Por enquanto, use seu e-mail.'), {tipo: 'regra'});
       const {error} = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: RAIZ, queryParams: {prompt: 'select_account'}}});
-      if (error) throw traduz(error);
+      if (error) throw traduzConta(error);
     },
     async sai(){ gravaFila([]); await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite']) Guarda.poe(k, null); sessao = null; },
     poeNaFila(x){ return gravaFila([...minhaFila(), {...x, eu: sessao.user.id}]); },

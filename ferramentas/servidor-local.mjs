@@ -4,6 +4,7 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {extname} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {randomUUID} from 'node:crypto';
 
 const TIPOS = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2'};
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -12,11 +13,15 @@ export const LIVROS = [['Torto arado', 'Itamar Vieira Junior', 264], ['Vidas sec
 
 export function sessaoDe(id, email){
   const exp = Math.floor(Date.now() / 1000) + 3600, user = {id, email, aud: 'authenticated', role: 'authenticated', user_metadata: {}, app_metadata: {}};
-  return {access_token: `${b64({alg: 'HS256', typ: 'JWT'})}.${b64({sub: id, role: 'authenticated', exp})}.x`, refresh_token: 'r-' + id, token_type: 'bearer', expires_in: 3600, expires_at: exp, user};
+  return {access_token: `${b64({alg: 'HS256', typ: 'JWT'})}.${b64({sub: id, role: 'authenticated', exp})}.c2ln`, refresh_token: 'r-' + id, token_type: 'bearer', expires_in: 3600, expires_at: exp, user};
 }
 
 export async function sobe(db, porta = 0){
-  const est = {caiu: false, buscas: 0, falta: null, codigos: new Map(), arquivos: new Map()};
+  const est = {caiu: false, buscas: 0, falta: null, codigos: new Map(), arquivos: new Map(),
+    // entrada: google ligado?, confirmação de e-mail desligada?, envia para qualquer endereço?; contas e e-mails enviados
+    google: true, autoconfirma: false, envia: true, contas: new Map(), emails: []};
+  const recusa = (s, code, extra) => Object.assign(new Error(code), {conta: s, corpo: {code: s, error_code: code, msg: code, ...extra}});
+  function manda_email(email, tipo, id, volta){ if (!est.envia) throw recusa(400, 'email_address_not_authorized'); const x = sessaoDe(id, email); est.emails.push({email, tipo, link: `${volta}#access_token=${x.access_token}&expires_in=3600&refresh_token=${x.refresh_token}&token_type=bearer&type=${tipo}`}); }
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x'), partes = []; for await (const p of req) partes.push(p);
     const corpo = Buffer.concat(partes), manda = (s, o) => { res.writeHead(s, {'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'}); res.end(o === undefined ? '' : JSON.stringify(o)); };
@@ -30,18 +35,43 @@ export async function sobe(db, porta = 0){
         if (u.pathname === '/' || u.pathname === '/lectio'){ res.writeHead(302, {location: '/lectio/' + u.search}); return res.end(); }
         if (!u.pathname.startsWith('/lectio/')) return manda(404, {});
         const f = decodeURIComponent(u.pathname.slice(7)).replace(/^\/$/, '/index.html'); if (f.includes('..')) return manda(400, {});
-        if (f === '/config.js'){ res.writeHead(200, {'content-type': 'text/javascript'}); return res.end(`window.LECTIO = {url: location.origin, chave: 'local', semCopia: true};`); }
+        if (f === '/config.js'){ res.writeHead(200, {'content-type': 'text/javascript'}); return res.end(`window.LECTIO = {url: location.origin, chave: 'local', semCopia: true, enviaEmail: ${est.envia}};`); }
         const c = await readFile(new URL('../web' + f, import.meta.url)).catch(() => null); if (!c) return manda(404, {});
         res.writeHead(200, {'content-type': TIPOS[extname(f)] || 'application/octet-stream'}); return res.end(c);
       }
       const [, parte, resto] = api;
       if (parte === 'auth'){
+        const b = corpo.length ? JSON.parse(corpo) : {}, volta = u.searchParams.get('redirect_to'), c = est.contas.get(b.email?.toLowerCase());
+        if (resto === 'settings') return manda(200, {external: {google: est.google, email: true}, disable_signup: false, mailer_autoconfirm: est.autoconfirma});
+        if (resto === 'signup'){
+          if (b.password.length < 6) throw recusa(422, 'weak_password', {weak_password: {reasons: ['length']}});
+          if (c && est.autoconfirma) throw recusa(422, 'user_already_exists');
+          if (c?.ok) return manda(200, {id: randomUUID(), email: b.email, aud: 'authenticated', identities: []}); // não conta que a conta existe
+          const id = c?.id || randomUUID();
+          if (!est.autoconfirma) manda_email(b.email, 'signup', id, volta);
+          if (!c) await db.sql('insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)', [id, b.email, b.data]);
+          est.contas.set(b.email.toLowerCase(), {id, senha: b.password, ok: est.autoconfirma});
+          return manda(200, est.autoconfirma ? sessaoDe(id, b.email) : {id, email: b.email, aud: 'authenticated', identities: [{}], confirmation_sent_at: new Date().toISOString()});
+        }
+        if (resto === 'resend'){ if (c && !c.ok) manda_email(b.email, 'signup', c.id, volta); return manda(200, {}); }
+        if (resto === 'recover'){ if (c) manda_email(b.email, 'recovery', c.id, volta); return manda(200, {}); }
+        if (resto === 'user'){
+          const x = [...est.contas].find(([, x]) => x.id === eu); if (!eu) throw recusa(401, 'bad_jwt');
+          if (req.method === 'PUT' && x){ if (x[1].senha === b.password) throw recusa(422, 'same_password'); x[1].senha = b.password; }
+          if (x) x[1].ok = true; // abrir o link confirma o e-mail
+          return manda(200, sessaoDe(eu, x?.[0] || 'exemplo@lectio').user);
+        }
+        if (resto === 'token' && u.searchParams.get('grant_type') === 'password'){
+          if (!c || c.senha !== b.password) throw recusa(400, 'invalid_credentials');
+          if (!c.ok) throw recusa(400, 'email_not_confirmed');
+          return manda(200, sessaoDe(c.id, b.email));
+        }
         if (resto === 'authorize'){ // no lugar da tela do Google: escolhe uma pessoa de exemplo
           const ps = await db.sql('select id, nome from public.perfis order by nome'); res.writeHead(200, {'content-type': TIPOS['.html']});
           return res.end(`<meta name=viewport content="width=device-width"><h1>Entrar como</h1>${ps.map(p => { const c = 'c' + p.id; est.codigos.set(c, p.id); return `<p><a href="${u.searchParams.get('redirect_to')}?code=${c}">${p.nome}</a>`; }).join('')}`);
         }
         if (resto === 'token'){
-          const b = JSON.parse(corpo), id = u.searchParams.get('grant_type') === 'pkce' ? b.code_verifier && est.codigos.get(b.auth_code) : b.refresh_token?.slice(2);
+          const id = u.searchParams.get('grant_type') === 'pkce' ? b.code_verifier && est.codigos.get(b.auth_code) : b.refresh_token?.slice(2);
           return id ? manda(200, sessaoDe(id, 'exemplo@lectio')) : manda(400, {code: 'bad_code_verifier', message: 'código inválido'});
         }
         return manda(200, {});
@@ -62,7 +92,7 @@ export async function sobe(db, porta = 0){
       if (resto === 'object/fotos' && req.method === 'DELETE'){ for (const p of JSON.parse(corpo).prefixes) await db.como(eu, 'delete from storage.objects where name = $1', [p]); return manda(200, []); }
       if (resto.startsWith('object/fotos/') && req.method === 'POST'){ const c = resto.slice(13); await db.como(eu, `insert into storage.objects (bucket_id, name) values ('fotos', $1)`, [c]); est.arquivos.set(c, corpo); return manda(200, {Key: 'fotos/' + c}); }
       return manda(404, {message: 'não imitado'});
-    }catch(e){ manda(e.code === '42501' ? 403 : 400, {code: e.code || 'X', message: e.message}); }
+    }catch(e){ if (e.conta) return manda(e.conta, e.corpo); manda(e.code === '42501' ? 403 : 400, {code: e.code || 'X', message: e.message}); }
   });
   await new Promise(r => srv.listen(porta, '127.0.0.1', r));
   return Object.assign(est, {url: `http://localhost:${srv.address().port}`, para: () => { srv.closeAllConnections(); return new Promise(r => srv.close(r)); }});

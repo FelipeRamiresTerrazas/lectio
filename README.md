@@ -20,6 +20,13 @@ npm run local      # app em http://localhost:5173/lectio/ com pessoas de exemplo
 ## Regras do desafio
 Meta do dia cumprida = 1 ponto, no máximo N por semana (de segunda a domingo). Páginas a mais não pontuam; sessões do dia somam; foto é opcional. Empate em primeiro: todos ganham o troféu. A sequência conta por semana completa. O dia vira à meia-noite do grupo. Uma leitura feita sem internet vale no dia em que foi feita, se chegar em até 48 horas e antes do fim do desafio.
 
+## Entrada
+Conta com e-mail e senha, ou Google. O nome digitado no cadastro vira o nome no grupo. O mesmo e-mail nas duas entradas cai na mesma conta.
+O app pergunta ao Supabase se o Google está ligado e avisa quando não está. Funciona com "Confirm email" ligado ou desligado, mas:
+- sem remetente próprio (Authentication > Emails > SMTP), o Supabase só manda e-mail para a equipe do projeto. Com a confirmação ligada, ninguém mais consegue criar conta por e-mail; com ela desligada, qualquer pessoa cria conta com um e-mail que não é dela.
+- com o remetente configurado, passe `enviaEmail` para `true` em `web/config.js` para liberar o "Esqueci minha senha".
+- os links dos e-mails usam o fluxo implícito, para abrir em qualquer navegador: no iPhone eles abrem no Safari, não no app instalado.
+
 ## Falta ligar
 1. Google: cliente OAuth com retorno em `https://nmbzotxeqwalkykrbtwl.supabase.co/auth/v1/callback`, colado em Authentication > Providers > Google.
 2. Endereço do app em Authentication > URL Configuration: `https://feliperamiresterrazas.github.io/lectio/` em Site URL e também em Redirect URLs.
