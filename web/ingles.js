@@ -212,7 +212,7 @@ Idioma.ingles = {
   '{0}, {1} lugar{2}.': '{0}, {1} place{2}.',
   'com {0}': 'tied with {0}',
   'Leitura registrada': 'Reading logged',
-  'Li mais um pouco': 'I read some more',
+  'Registrar outra leitura': 'Log another reading',
   '{0} registrada': '{0} logged',
   '{0} registradas': '{0} logged',
   '{0} hoje': '{0} today',

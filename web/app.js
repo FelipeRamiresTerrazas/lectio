@@ -286,7 +286,7 @@ function cartaoFeito(){
   return `<section class="cartao feito" aria-label="${diz`Leitura registrada`}"><div class="linhaflex" role="status"><span class="selo ${novo ? 'pula' : ''}">${ic(ok ? 'certo' : 'hoje')}</span><div class="cresce"><h2>${l.fora ? n === 1 ? diz`${pgs(n)} registrada` : diz`${pgs(n)} registradas` : !vale ? diz`${pgs(n)} hoje` : ok ? diz`Meta de hoje cumprida` : diz`${falta(metaHoje() - n,diz`página`,diz`páginas`)} hoje`}</h2><p>${linha}</p></div></div>
     <div class="linhaflex qual">${capa(b,46)}<span class="cresce"><b>${esc(b.titulo)}</b><small>${pgs(l.paginas)}, ${l.ate === paginasDe(l.livro) ? diz`até o fim do livro` : diz`até a ${l.ate}`}</small></span>${bt('corrigir',`${ic('desfaz')}${diz`Corrigir`}`,'fino corrige')}</div>
     <div class="tripla">${url ? `<button class="bt fino" data-a="verFoto" data-v="${l.id}">${ic('certo')}${diz`Ver foto`}</button>` : `<label class="bt fino" for="foto">${ic('foto')}${diz`Foto`}</label><input type="file" id="foto" accept="image/*" class="some">`}${bt('frase',`${ic('marca')}${diz`Frase`}`,'fino',l.livro)}${bt('compartilhar',`${ic('envia')}${diz`Compartilhar`}`,'fino',l.livro)}</div>
-    <div class="miudos"><button data-a="lerMaisUm">${diz`Li mais um pouco`}</button></div></section>`;
+    ${bt('outraLeitura',`${ic('mais')}${diz`Registrar outra leitura`}`,'fino largo')}</section>`;
 }
 // Só para quem está em grupo com tema, e só enquanto o livro aberto não tem resposta.
 function perguntaVale(){
@@ -813,7 +813,7 @@ const acoes = {
     if (!fim) marcaPartida(c.id, n); if (!(reg.ate > n)) reg.ate = null; reg.onde = null; tudo(); if (fim) avisa(diz`Guardado em “Terminei”`);
   }),
   corrigir(){ const l = S.leituras.find(x => x.id === reg.feito); if (l) return tiraLeitura(l, () => { if (!l.de && partida(l.livro) === undefined) marcaPartida(l.livro, 0); Object.assign(reg, {feito:null, livro:l.livro, ate:l.ate, aberto:true}); avisa(diz`Leitura desfeita. Ajuste e registre de novo.`); }); },
-  lerMaisUm(){ Object.assign(reg, {feito:null, ate:null, aberto:true}); pinta(); },
+  outraLeitura: () => abre('escolher'), // sem foco na busca: os livros em leitura ficam à vista, e o teclado não sobe
   verFoto: v => abre('foto',{id:v}),
   tirarFoto: v => poeFoto(v, null),
   apagar(v){ const l = S.leituras.find(x => x.id === v); abre('confirma',{t:diz`Apagar leitura`, texto:diz`${pgs(l.paginas)} de ${esc(livro(l.livro).titulo)}, ${dia(l.dia)}. Os pontos são refeitos${progresso(l.livro) === l.ate ? ` ${diz`e o livro volta à página ${l.de}`}` : ''}.`, botao:diz`Apagar`, faz:() => { ui.pilha.pop(); return tiraLeitura(l, () => { reg.ate = null; avisa(diz`Leitura apagada`); }); }}); },
