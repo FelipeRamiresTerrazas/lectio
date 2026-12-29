@@ -30,3 +30,8 @@ for (const [id, nome, claro, escuro] of CORES) test('legível no claro e no escu
 test('nenhum tom de vinho ficou solto fora das variáveis', () => {
   const resto = css.replace(/:root(\[data-cor=\w+\])?\{[^}]+\}/g, ''); assert.deepEqual(resto.match(/#(6b1238|410a24|480a24|260413|8d2a55|6a1c3e|8a1a4b|ff9fc3|ead9e1|4a2c3b|2a0f1c|f8edf2)\b/g), null);
 });
+
+test('cor presa pelo Premium aparece na cor dela, com o cadeado num fundo próprio, legível no claro e no escuro', () => {
+  const cinza = css.match(/\.preso :is\(([^)]+)\)[^{]*\{filter:grayscale/)[1].split(','); assert.deepEqual(cinza, ['.avatar', 'img'], 'só avatar e modelo ficam em cinza');
+  const c = css.match(/\n\.cadeado\{([^}]+)\}/)[1]; assert.match(c, /background:var\(--papel\);color:var\(--ink\)/); for (const m of [0, 1]) assert.ok(contraste(base.papel[m], base.ink[m]) > 7);
+});
