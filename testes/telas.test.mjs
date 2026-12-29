@@ -252,3 +252,14 @@ test('post: preferência antiga ou estranha não quebra, e o modelo Avatar usa o
   const p = comPost(), a = await aparelho(x, {prepara: p.prepara, memoria: {'lectio:post': JSON.stringify({fundo: 'grifo', modelo: 'constructor', cor: 'toString', tamanho: 'story'})}}); await a.toca('ler'); await a.toca('lerSoma', '5'); await a.toca('postDaLeitura'); await a.le('Modelo: Estante', '#folha'); await espera(() => [...a.d.querySelectorAll('[data-mini]')].every(i => i.src.startsWith('data:image/png')), 'amostras');
   p.desenhos = 0; await a.toca('postModelo', 'avatar'); await espera(() => !a.el('postEnviar').disabled); assert.ok(p.desenhos >= 1); for (const c of ['noite', 'papel', 'sol']) await a.toca('postCor', c); await espera(() => !a.el('postEnviar').disabled); assert.deepEqual(a.erros, []);
 });
+
+test('aparência: a cor escolhida vale no app todo, fica no aparelho e não vai ao servidor', async () => {
+  await db.relogio(sp(HOJE)); const n = await db.pessoa('Nara'); await db.grupo(n); const a = await aparelho(n); await a.le('Hoje são 10 páginas'); const raiz = a.d.documentElement, barra = x => [...x.d.querySelectorAll('meta[name=theme-color]')].map(m => m.content);
+  assert.equal(raiz.dataset.cor, 'vinho'); assert.deepEqual(barra(a), ['#6b1238', '#410a24']);
+  await a.toca('ir', 'perfil'); const marcada = () => [...a.d.querySelectorAll('[data-a=corApp][aria-pressed=true]')].map(e => e.dataset.v); assert.deepEqual(marcada(), ['vinho']);
+  await a.toca('corApp', 'floresta'); assert.equal(raiz.dataset.cor, 'floresta'); assert.deepEqual(marcada(), ['floresta']); assert.deepEqual(barra(a), ['#014826', '#012c15']); assert.ok(a.el('avatar')); 
+  await a.toca('modo', 'escuro'); assert.deepEqual(barra(a), ['#012c15', '#012c15']); assert.equal(raiz.style.colorScheme, 'dark');
+  // Na próxima abertura a cor já vale antes do resto da página, e também na tela de entrada
+  const b = await aparelho(null, {memoria: {'lectio:cor': '"floresta"', 'lectio:modo': '"claro"'}}); await b.le('Crie uma senha'); assert.equal(b.d.documentElement.dataset.cor, 'floresta'); assert.deepEqual(barra(b), ['#014826', '#014826']);
+  const c = await aparelho(n, {memoria: {'lectio:cor': '"xadrez"'}}); await c.le('Hoje são 10 páginas'); assert.equal(c.d.documentElement.dataset.cor, 'vinho'); assert.deepEqual([...a.erros, ...b.erros, ...c.erros], []);
+});

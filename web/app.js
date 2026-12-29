@@ -16,7 +16,7 @@ const {Avisos} = Dados;
 const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 let S = null, EU = null, estado = 'abrindo', erroEntrada = '', semRede = false, ocupado = false, pedeInstalar = null;
-let ui = {aba:'hoje', lista:'lendo', busca:'', pilha:[]}, modo = Guarda.le('modo') || 'auto';
+let ui = {aba:'hoje', lista:'lendo', busca:'', pilha:[]}, modo = Guarda.le('modo') || 'auto', corApp = Aparencia.valida(Guarda.le('cor'));
 const ent = {modo:null, nome:'', email:''}; // tela de entrada: o que já foi digitado (a senha nunca fica guardada)
 let desfaz = null, relogio = 0, novo = false;
 
@@ -242,9 +242,9 @@ const telas = {
     const p = pessoa(EU), eu = S.grupo ? lugar(EU) : null, ts = trofeusDe(EU);
     return `<header class="campo"><div class="dentro" style="padding-bottom:26px">${topo()}<div class="pilha">${S.avatares ? `<h1><button class="meunome" data-a="avatar">${avatar(EU,'g')}<span>${esc(p.nome)}<small>${bichoDe(EU) ? 'Trocar avatar' : 'Escolher avatar'}</small></span></button></h1>` : `<h1>${esc(p.nome)}</h1>`}<p>${eu && S.desafio ? `${eu.pts?`${eu.pos}º lugar com `:''}${plural(eu.pts,'ponto','pontos')}. ` : ''}${pgs(S.minhasPaginas)} registradas. ${streakTexto(EU)}${p.seq ? `, ${semanasTexto(p.seq)}` : ''}.</p></div></div></header>${faixa()}
     <div class="corpo dois">
+      <section class="sec"><h2>Aparência</h2><div class="seg" role="group" aria-label="Claro ou escuro">${[['auto','Aparelho'],['claro','Claro'],['escuro','Escuro']].map(([v,t]) => `<button data-a="modo" data-v="${v}" aria-pressed="${modo===v}">${t}</button>`).join('')}</div><div class="opcoes quatro cores" role="group" aria-label="Cor do app">${Aparencia.CORES.map(([v,t,topo]) => `<button data-a="corApp" data-v="${v}" aria-pressed="${corApp===v}"><i class="cor" style="background:${topo}"></i>${t}</button>`).join('')}</div><small>Só muda neste aparelho.</small></section>
       <section class="sec"><h2>Troféus</h2>${ts.length ? `<div class="opcoes" style="grid-template-columns:repeat(2,minmax(0,1fr))">${ts.map(trofeuGanho).join('')}</div>` : '<div class="bloco"><p>Seu primeiro troféu aparece aqui quando você terminar um desafio em 1º.</p></div>'}</section>
       <section class="sec"><h2>Suas leituras</h2><ul class="atos">${historico(EU,10)}</ul></section>
-      <section class="sec"><h2>Aparência</h2><div class="seg" role="group" aria-label="Aparência">${[['auto','Aparelho'],['claro','Claro'],['escuro','Escuro']].map(([v,t]) => `<button data-a="modo" data-v="${v}" aria-pressed="${modo===v}">${t}</button>`).join('')}</div></section>
       <section class="sec"><h2>Grupos</h2>${S.grupos.length ? `<ul class="atos">${S.grupos.map(g => `<li><span class="cresce">${esc(g.nome)}</span>${g.id === S.grupo.id ? '<small>aberto agora</small>' : bt('trocaGrupo','Abrir','texto',g.id)}</li>`).join('')}</ul>` : ''}<div class="linhaflex" style="flex-wrap:wrap">${bt('novoGrupo','Criar grupo','fino')}${bt('tenhoConvite','Tenho um convite','fino')}</div></section>
       ${secaoAparelho()}
       <section class="sec"><h2>Conta</h2><p class="fraco">${esc(Dados.email || '')}</p><div class="linhaflex" style="flex-wrap:wrap">${bt('meuNome','Mudar nome','fino')}${bt('sair','Sair da conta','texto')}</div></section>
@@ -495,7 +495,7 @@ function pintaFolha(){
   tipoAntes = f; if (f.tipo === 'criarPost') montaPost(f);
 }
 function tudo(){ aplicaModo(); pinta(); pintaFolha(); }
-function aplicaModo(){ document.documentElement.style.colorScheme = modo === 'auto' ? '' : modo === 'escuro' ? 'dark' : 'light'; }
+function aplicaModo(){ Aparencia.aplica(modo, corApp); }
 function abre(tipo, dados={}){ ui.pilha.push({tipo,...dados}); pintaFolha(); }
 function troca(tipo, dados={}){ ui.pilha = []; tipoAntes = null; abre(tipo,dados); }
 function fecha(){ ui.pilha = []; pintaFolha(); }
@@ -553,6 +553,7 @@ const acoes = {
   confirmado(){ const f = folhaAtual(); f.faz(); },
   modoRapido(){ acoes.modo(escuro() ? 'claro' : 'escuro'); },
   modo(v){ modo = v; Guarda.poe('modo', v); tudo(); },
+  corApp(v){ corApp = Aparencia.valida(v); Guarda.poe('cor', corApp); tudo(); },
   lista(v){ ui.lista = v; pinta(); document.querySelector('.chip[aria-pressed=true]')?.scrollIntoView?.({block:'nearest',inline:'center'}); },
   async instalar(){
     const p = pedeInstalar; if (!p) return abre('instalar');
