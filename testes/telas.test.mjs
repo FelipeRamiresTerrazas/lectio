@@ -12,7 +12,7 @@ const espera = async (f, oque = f, ms = 4000) => { const t = Date.now(); let r; 
 
 // Abre o app como o aparelho de uma pessoa. "memoria" é o que ficou guardado no aparelho entre uma abertura e outra.
 async function aparelho(id, {memoria = {}, caminho = '/', prepara} = {}){
-  const erros = [], vc = new VirtualConsole(); vc.on('jsdomError', e => { if (!/navigation|scrollTo/i.test(e.message)) erros.push(e.message); }); vc.on('error', (...a) => erros.push(a.join(' ')));
+  const erros = [], vc = new VirtualConsole(); vc.on('jsdomError', e => { if (/navigation/i.test(e.message)) a.trocas++; else if (!/scrollTo/i.test(e.message)) erros.push(e.message); }); vc.on('error', (...a) => erros.push(a.join(' ')));
   if (id && !memoria['lectio:sessao']) memoria['lectio:sessao'] = JSON.stringify(sessaoDe(id, 'x@exemplo.com'));
   const dom = await JSDOM.fromURL(srv.url + '/lectio' + caminho, {runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, virtualConsole: vc, beforeParse(w){
     w.fetch = (u, o) => fetch(new URL(u?.url || u, srv.url), o); Object.assign(w, {Headers, Request, Response, structuredClone, scrollTo(){}, TextEncoder, TextDecoder});
@@ -23,7 +23,7 @@ async function aparelho(id, {memoria = {}, caminho = '/', prepara} = {}){
   }});
   const w = dom.window, d = w.document; abertas.push(w);
   const a = {
-    w, d, erros, toques: 0, texto: (s = 'body') => (d.querySelector(s)?.textContent || '').replace(/\s+/g, ' '),
+    w, d, erros, toques: 0, trocas: 0, texto: (s = 'body') => (d.querySelector(s)?.textContent || '').replace(/\s+/g, ' '),
     el: (ac, v) => [...d.querySelectorAll(`[data-a="${ac}"]`)].findLast(e => v === undefined || e.dataset.v === v),
     async toca(ac, v){ const e = await espera(() => { const e = a.el(ac, v); return e && !e.disabled && !d.body.classList.contains('ocupado') && e; }, `botão ${ac} ${v ?? ''} em: ${a.texto('#folha[open]') || a.texto('#tela')}`); a.toques++; e.click(); await new Promise(r => setTimeout(r, 5)); await espera(() => !d.body.classList.contains('ocupado'), 'terminar ' + ac); },
     escreve(sel, v){ const e = d.querySelector(sel); assert.ok(e, sel); e.value = v; e.dispatchEvent(new w.Event('input', {bubbles: true})); },
@@ -350,4 +350,25 @@ test('o nome: nada do que se lê diz o antigo, e o que é técnico não mudou', 
   const m = JSON.parse(await web('manifest.webmanifest')); assert.equal(m.name, 'Paginatim'); assert.equal(m.short_name, 'Paginatim'); assert.equal(m.start_url, './'); assert.equal(m.scope, './'); assert.equal(m.id, undefined); assert.match(await web('sw.js'), /'lectio-[0-9a-f]{12}'/);
   const a = await aparelho(null, {memoria: {'lectio:cor': '"oliva"'}}); await a.le('Desafio de leitura entre amigos, página por página.'); assert.equal(a.d.title, 'Paginatim'); assert.equal(a.texto('.entrada h1'), 'Paginatim'); assert.equal(a.d.documentElement.dataset.cor, 'oliva');
   await db.relogio(sp(HOJE)); const x = await db.pessoa('Nina'), b = await aparelho(x); await b.le('Que livro'); for (const t of ['hoje', 'grupo', 'estante', 'perfil']){ await b.toca('ir', t); assert.ok(!/lectio(?!\/)/i.test(b.texto()), t); } assert.equal(b.texto('.topo .marca'), 'Paginatim');
+});
+
+/* ---------- versão nova com o app aberto ---------- */
+// O service worker de mentira avisa que outra versão assumiu; o jsdom não recarrega, então contamos os pedidos de recarregar.
+const comVersao = (controla = true) => { const v = {}; v.prepara = w => { v.sw = Object.assign(new w.EventTarget(), {controller: controla ? {} : null, getRegistration: async () => null, register: async () => null, ready: Promise.resolve()}); Object.defineProperty(w.navigator, 'serviceWorker', {value: v.sw}); v.chega = () => v.sw.dispatchEvent(new w.Event('controllerchange')); }; return v; };
+const calma = (ms = 3300) => new Promise(r => setTimeout(r, ms));
+
+test('versão nova: entra na hora se a pessoa só abriu o app, uma vez só; a primeira visita não recarrega', async () => {
+  await db.relogio(sp(HOJE)); const x = await db.pessoa('Ravi'); await db.grupo(x); await db.livro(x, 'Til', 100);
+  const v = comVersao(), a = await aparelho(x, {prepara: v.prepara}); await a.le('Til', '.cartao'); await espera(() => a.w.eval('Dados.parado')); v.chega(); assert.equal(a.trocas, 1); v.chega(); await calma(1200); assert.equal(a.trocas, 1, 'nunca fica recarregando');
+  const p = comVersao(false), b = await aparelho(null, {prepara: p.prepara}); await b.le('Crie uma senha'); p.chega(); await calma(1200); assert.equal(b.trocas, 0); p.chega(); assert.equal(b.trocas, 1, 'depois da primeira, a seguinte é versão nova');
+  const c = await aparelho(x, {memoria: {'lectio:trocou': String(Date.now() - 5000)}, prepara: v.prepara}); await c.le('Til', '.cartao'); v.chega(); await calma(1200); assert.equal(c.trocas, 0, 'no máximo uma por minuto'); assert.deepEqual([...a.erros, ...b.erros, ...c.erros], []);
+});
+test('versão nova: espera quem mexeu no número, está com uma folha aberta, enviando foto ou escrevendo', async () => {
+  await db.relogio(sp(HOJE, '09:00')); const x = await db.pessoa('Sol'); await db.grupo(x); await db.livro(x, 'Um', 300); await db.relogio(sp(HOJE, '09:01')); await db.livro(x, 'Dois', 300);
+  const v = comVersao(), a = await aparelho(x, {prepara: w => { v.prepara(w); comFoto(w); }}), pode = () => a.w.eval('daParaTrocar()'); await a.le('Dois', '.cartao'); await espera(pode, 'livre');
+  await a.toca('regMais'); v.chega(); await calma(); assert.equal(a.trocas, 0); assert.equal(a.d.querySelector('#regAte').value, '11'); assert.equal(pode(), false, 'número mexido');
+  await a.toca('escolher'); assert.equal(pode(), false, 'folha aberta'); const outro = a.d.querySelector('.cartao h3, .cartao .qual b').textContent === 'Dois' ? 'Um' : 'Dois'; a.escreve('#buscaLer', outro.toLowerCase()); await a.toca('lerEscolhe'); assert.equal(pode(), false, 'livro trocado à mão');
+  await a.toca('registrar'); await a.le('Meta de hoje cumprida'); assert.equal(pode(), true); let solta; a.w.createImageBitmap = () => new Promise(r => { solta = () => r({width: 100, height: 100}); }); const indo = a.poeFoto(); await calma(60); assert.equal(pode(), false, 'foto a caminho'); await calma(200); solta(); await indo; await a.le('Ver foto'); await a.toca('frase'); a.escreve('#aFrase', 'Meia frase'); await calma(); assert.equal(a.trocas, 0); await a.toca('fechar');
+  await calma(); await espera(() => a.trocas === 1, 'trocar no momento quieto', 2500);
+  const w = comVersao(), b = await aparelho(null, {prepara: w.prepara}); await b.le('Crie uma senha'); b.escreve('#eNome', 'Ana'); w.chega(); await calma(); assert.equal(b.trocas, 0, 'formulário pela metade'); assert.equal(b.d.querySelector('#eNome').value, 'Ana'); assert.deepEqual([...a.erros, ...b.erros], []);
 });

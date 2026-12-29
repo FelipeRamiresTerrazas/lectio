@@ -67,7 +67,7 @@ const Dados = (() => {
 
   const minhaFila = () => (Guarda.le('fila') || []).filter(x => x.eu === sessao?.user.id);
   const gravaFila = l => Guarda.poe('fila', [...(Guarda.le('fila') || []).filter(x => x.eu !== sessao?.user.id), ...l]);
-  let enviando = null;
+  let enviando = null, avisando = 0;
   // Toda leitura passa pela fila, com ou sem internet: assim nenhuma se perde se a conexão cair no meio.
   function enviaFila(){ return enviando ??= envia().finally(() => { enviando = null; }); }
   async function envia(){
@@ -90,7 +90,7 @@ const Dados = (() => {
       gravaFila(minhaFila().filter(y => y.id !== x.id));
     }
     // Avisar o grupo não segura a tela nem dá erro para quem leu: o servidor decide se vale um aviso.
-    if (window.LECTIO.notificacoes) for (const leitura of novas) sb.functions.invoke('avisar', {body: {leitura}}).catch(() => {});
+    if (window.LECTIO.notificacoes) for (const leitura of novas) { avisando++; sb.functions.invoke('avisar', {body: {leitura}}).catch(() => {}).finally(() => { avisando--; }); }
     return recusadas;
   }
 
@@ -142,6 +142,7 @@ const Dados = (() => {
   return {
     Avisos,
     sb, rpc, enviaFila, minhaFila,
+    get parado(){ return !enviando && !avisando; }, // nada a caminho do servidor
     get eu(){ return sessao?.user.id; }, get email(){ return sessao?.user.email; },
     // Devolve de que link a pessoa veio ('signup', 'recovery') ou o erro dele.
     async abreLink(){

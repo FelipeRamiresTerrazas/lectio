@@ -5,7 +5,12 @@ self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Prom
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return; // dados e fotos vão sempre à rede
-  // A casca inteira vem da mesma versão; uma versão nova entra na próxima abertura.
+  // O manifesto vem da rede: é dele que o celular tira nome, ícone e cor na hora de instalar. A cópia serve só sem internet.
+  if (u.pathname.endsWith('/manifest.webmanifest')) return e.respondWith((async () => {
+    const guardado = () => caches.open(VERSAO).then(c => c.match(e.request, {ignoreSearch: true}));
+    try{ const r = await Promise.race([fetch(e.request, {cache: 'no-cache'}), new Promise((_, nao) => setTimeout(nao, 5000, new Error('demorou')))]); return r.ok ? r : await guardado() || r; }catch(x){ const c = await guardado(); if (c) return c; throw x; }
+  })());
+  // A casca inteira vem da mesma versão; quando chega uma nova, a página troca sozinha (web/versao.js).
   e.respondWith(caches.open(VERSAO).then(async c => (e.request.mode === 'navigate' ? await c.match('./') : await c.match(e.request, {ignoreSearch: true})) || fetch(e.request)));
 });
 

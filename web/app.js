@@ -795,11 +795,12 @@ document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.ta
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'formE') enviaEntrada(); });
 document.addEventListener('change', async e => {
   if (e.target.id !== 'foto' || !e.target.files[0]) return;
-  const id = reg.feito;
+  const id = reg.feito; fotoIndo = true;
   try{ // reduz antes de enviar; redesenhar a foto também descarta o local em que ela foi tirada
     const img = await createImageBitmap(e.target.files[0]), k = Math.min(1, 1000/Math.max(img.width,img.height)), c = document.createElement('canvas');
     c.width = img.width*k; c.height = img.height*k; c.getContext('2d').drawImage(img,0,0,c.width,c.height); await poeFoto(id, c.toDataURL('image/jpeg',.7));
   }catch(x){ console.error(x); avisa('Não consegui abrir essa foto'); }
+  finally{ fotoIndo = false; }
 });
 document.addEventListener('focusin', e => { if (e.target.id === 'regAte') setTimeout(() => e.target.select(), 0); }); // digitar já troca o número
 document.addEventListener('focusout', e => { if (e.target.id === 'regAte') setTimeout(mostraReg, 0); });
@@ -821,6 +822,17 @@ addEventListener('online', () => sincroniza());
 let visto = 0;
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - visto > 20000 && !ui.pilha.length){ visto = Date.now(); sincroniza(); } });
 setInterval(() => { if (!document.hidden && estado === 'dentro' && !ui.pilha.length && !document.activeElement?.matches('input,textarea')) sincroniza(); }, 120000);
+
+/* ---------- versão nova ---------- */
+let fotoIndo = false;
+// Trocar de versão recarrega a página: só quando nada do que a pessoa fez ou escolheu se perde. Senão, espera; no pior caso, entra na próxima abertura.
+function daParaTrocar(){
+  if (ocupado || fotoIndo || !Dados.parado || ui.pilha.length || $('#folha').open || $('#aviso').classList.contains('on') || document.activeElement?.matches('input,textarea')) return false;
+  if (estado === 'entrar') return !erroEntrada && ['criar','entrar'].includes(modoAtual()) && ![...document.querySelectorAll('#formE input')].some(i => i.value);
+  if (estado !== 'dentro') return estado === 'parado';
+  return !ui.busca && reg.ate === null && !reg.aberto && (!reg.feito || bateu()) && (!reg.livro || livroDaVez() === (S.estante.lendo.find(inacabado) || null));
+}
+Versao.quando(daParaTrocar);
 
 /* ---------- abrir ---------- */
 function pegaConvite(){ const m = /convite=([0-9a-z]+)/i.exec(location.hash); if (!m) return false; Guarda.poe('convite', m[1].toLowerCase()); history.replaceState(null,'',location.pathname + location.search); return true; }
