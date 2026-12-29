@@ -186,3 +186,34 @@ test('Day streak: o grupo vê o número; anulada não conta; quem é de fora nã
   await db.rpc(a, 'anular_leitura', {p_leitura: x, p_grupo: g.g}); assert.deepEqual(await dias(a, b), {n: 1, hoje: false});
   assert.deepEqual((await db.como(fora, 'select pessoa from privado.dias_seguidos($1)', [g.g])).map(y => y.pessoa), [fora]); // pedir por um grupo alheio não mostra ninguém dele
 });
+
+/* ---------- tema do grupo: em quais grupos cada livro vale ---------- */
+const tema = (q, g, t) => db.rpc(q, 'salvar_tema', {p_grupo: g, p_tema: t}), marca = (q, l, gs) => db.rpc(q, 'marcar_livro', {p_livro: l, p_grupos: gs});
+const doisGrupos = async (op = {}) => { const c = await cena(op, ['Ana', 'Beto']), [a, b] = c.ids, h = await db.grupo(b, {nome: 'Sem tema', ...op}); await db.rpc(a, 'entrar_no_grupo', {p_codigo: h.codigo}); await tema(a, c.g, ' Terror '); return {...c, a, b, h: h.g, hd: h.d, noG: q => db.rpc(q || a, 'carregar', {p_grupo: c.g}), noH: q => db.rpc(q || a, 'carregar', {p_grupo: h.g})}; };
+
+test('tema: sem resposta o livro vale; marcado como não, pontua só no outro grupo', async () => {
+  const {a, b, g, h, livros, noG, noH} = await doisGrupos(); let c = await noG(); assert.equal(c.grupo.tema, 'Terror'); assert.deepEqual(c.valem, []); assert.equal(c.grupos.find(x => x.id === h).tema, null);
+  await db.le(a, livros[a], 10); assert.equal(pts(await noG(), a), 1); assert.equal(pts(await noH(), a), 1);
+  await marca(a, livros[a], []); await db.relogio(sp(dia(1))); const l = await db.le(a, livros[a], 10);
+  c = await noG(); assert.equal(pts(c, a), 1, 'o ponto de ontem fica, o de hoje não entra'); assert.equal(pts(await noH(), a), 2); assert.equal(c.dias[a].n, 2, 'o Day streak conta qualquer leitura'); assert.equal(c.leituras.find(x => x.id === l).fora, true); assert.equal(c.leituras.find(x => x.id === l).conta, false);
+  const deB = await noG(b); assert.ok(!deB.leituras.some(x => x.id === l)); assert.equal(eu(deB, a).livro, null); assert.ok((await noH(b)).leituras.some(x => x.id === l)); assert.equal(eu(await noH(b), a).livro, livros[a]); assert.ok(g);
+});
+test('tema: pôr, trocar ou tirar não mexe em ponto ganho; marcar de volta recupera as leituras do livro', async () => {
+  const {a, g, livros, noG} = await doisGrupos(); await db.le(a, livros[a], 10); await marca(a, livros[a], []); await db.relogio(sp(dia(1))); await db.le(a, livros[a], 10);
+  await tema(a, g, 'Romance'); assert.equal(pts(await noG(), a), 1); await tema(a, g, ''); assert.equal((await noG()).grupo.tema, null); assert.equal(pts(await noG(), a), 1);
+  await db.relogio(sp(dia(2))); await db.le(a, livros[a], 10); assert.equal(pts(await noG(), a), 2, 'sem tema, tudo vale de novo');
+  await tema(a, g, 'História'); await marca(a, livros[a], [g]); assert.equal(pts(await noG(), a), 3, 'a leitura do dia 2 voltou'); assert.deepEqual((await noG()).valem, [{livro: livros[a], grupo: g, vale: true, tema: 'História'}]);
+});
+test('tema: a meta do dia soma só os livros que valem ali, e a marca é de cada livro e de cada pessoa', async () => {
+  const {a, b, g, livros, noG} = await doisGrupos(), outro = await db.livro(a, 'Drácula', 400); await marca(a, livros[a], []); await marca(a, outro, [g]);
+  await db.le(a, livros[a], 8); await db.le(a, outro, 6); assert.equal(pts(await noG(), a), 0); await db.le(a, outro, 4); assert.equal(pts(await noG(), a), 1); await db.le(b, livros[b], 10); assert.equal(pts(await noG(), b), 1);
+});
+test('tema: desafio encerrado não muda, nem o troféu', async () => {
+  const {a, b, g, livros, noG} = await doisGrupos({semanas: 1}); await marca(a, livros[a], []); await db.le(a, livros[a], 10); await db.le(b, livros[b], 10);
+  await db.relogio(sp(dia(7), '07:00')); let c = await noG(); assert.ok(c.desafio.encerrado); assert.deepEqual(c.trofeus.map(t => t.quem), [b]); await marca(a, livros[a], [g]); await tema(a, g, ''); c = await noG(); assert.equal(pts(c, a), 0); assert.equal(pts(c, b), 1); assert.deepEqual(c.trofeus.map(t => t.quem), [b]);
+});
+test('tema: até 30 letras; apagar a leitura e reenviar a mesma continuam certos', async () => {
+  const {a, g, livros, noG} = await doisGrupos(); await assert.rejects(tema(a, g, 'x'.repeat(31)), /até 30/); await tema(a, g, '  Ficção   científica '); assert.equal((await noG()).grupo.tema, 'Ficção científica');
+  await marca(a, livros[a], []); const l = await db.le(a, livros[a], 10); await db.rpc(a, 'registrar_leitura', {p_id: l, p_livro: livros[a], p_ate: 10}); assert.equal((await db.sql('select count(*)::int n from public.leituras_fora where leitura = $1', [l]))[0].n, 1);
+  await db.rpc(a, 'apagar_leitura', {p_id: l}); assert.equal((await db.sql('select count(*)::int n from public.leituras_fora where leitura = $1', [l]))[0].n, 0);
+});

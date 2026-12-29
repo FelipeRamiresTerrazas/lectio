@@ -12,7 +12,7 @@ self.addEventListener('fetch', e => {
 // Notificações: sempre mostra algo, porque o iPhone corta a permissão de quem recebe um aviso e não mostra.
 self.addEventListener('push', e => {
   let d = {}; try{ d = e.data.json(); }catch{}
-  e.waitUntil(self.registration.showNotification(d.titulo || 'Lectio', {body: d.corpo || 'Tem leitura nova no grupo.', lang: 'pt-BR', icon: 'icones/192.png', badge: 'icones/selo-96.png', ...(d.etiqueta && {tag: d.etiqueta, renotify: true})}));
+  e.waitUntil(self.registration.showNotification(d.titulo || '__NOME__', {body: d.corpo || 'Tem leitura nova no grupo.', lang: 'pt-BR', icon: 'icones/192.png', badge: 'icones/selo-96.png', ...(d.etiqueta && {tag: d.etiqueta, renotify: true})}));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

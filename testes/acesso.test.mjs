@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {novoBanco, sp} from './banco.mjs';
 
 let db, ana, beto, caio, fora, G, D, codigo, livroBeto, leitura, foto, trecho;
-const TABELAS = ['perfis', 'livros', 'estante', 'leituras', 'grupos', 'membros', 'convites', 'desafios', 'resultados', 'trofeus', 'anulacoes', 'trechos', 'comentarios', 'marcas'];
+const TABELAS = ['perfis', 'livros', 'estante', 'leituras', 'grupos', 'membros', 'convites', 'desafios', 'resultados', 'trofeus', 'anulacoes', 'trechos', 'comentarios', 'marcas', 'livros_no_grupo', 'leituras_fora'];
 before(async () => {
   db = await novoBanco('lectio_acesso'); await db.relogio(sp('2027-01-04', '08:00'));
   [ana, beto, caio, fora] = [await db.pessoa('Ana'), await db.pessoa('Beto'), await db.pessoa('Caio'), await db.pessoa('Fora')];
@@ -34,7 +34,7 @@ test('sem login não se lê nem se chama nada', async () => {
 });
 test('convite sem conta: só com o código certo, e só o necessário', async () => {
   const cod = (await db.sql('select codigo from public.convites where grupo = $1', [G]))[0].codigo, espia = async (c, papel = 'anon') => (await db.como(null, 'select public.espiar_convite($1) v', [c], papel))[0].v;
-  const v = await espia(cod); assert.deepEqual(Object.keys(v).sort(), ['avatar', 'cor', 'criador', 'meta', 'nome', 'pessoas', 'so_quem_criou']); assert.ok(!JSON.stringify(v).match(/[0-9a-f]{8}-[0-9a-f]{4}/), 'nenhum código interno');
+  const v = await espia(cod); assert.deepEqual(Object.keys(v).sort(), ['avatar', 'cor', 'criador', 'meta', 'nome', 'pessoas', 'so_quem_criou', 'tema']); assert.ok(!JSON.stringify(v).match(/[0-9a-f]{8}-[0-9a-f]{4}/), 'nenhum código interno');
   assert.deepEqual(await espia(` ${cod.toUpperCase()} `), v); for (const c of ['', null, cod.slice(0, 19), '%', cod.replace(/.$/, x => x === '0' ? '1' : '0')]) assert.equal(await espia(c), null, String(c));
   await falha(db.como(null, 'select privado.por_foto(gen_random_uuid(), null)', [], 'anon'), /permission denied/); await falha(db.como(null, 'select public.por_foto(gen_random_uuid(), null)', [], 'anon'), /permission denied/);
   const dono = (await db.sql('select criador from public.grupos where id = $1', [G]))[0].criador; assert.equal(v.criador, (await db.sql('select nome from public.perfis where id = $1', [dono]))[0].nome);
@@ -131,4 +131,14 @@ test('avatar: cada um troca só o seu, só entre os que existem, e só quem é d
   assert.deepEqual(await ve(a), {[a]: ids.at(-1)}); assert.deepEqual(await ve(b), {[a]: ids.at(-1)}); assert.deepEqual(await ve(fora), {});
   await assert.rejects(db.rpc(a, 'salvar_avatar', {p_avatar: '<svg onload=1>'}), /não existe/); await assert.rejects(db.como(b, `update public.perfis set avatar = 'gato' where id = $1`, [a]), /permission denied/);
   await db.rpc(a, 'salvar_avatar', {p_avatar: null}); assert.deepEqual(await ve(b), {});
+});
+test('tema: só admin muda, só o dono marca o livro, e a leitura de fora do tema não aparece nem com a foto', async () => {
+  await db.relogio(sp('2027-03-01', '09:00')); const [a, b, c] = [await db.pessoa('Tita'), await db.pessoa('Tadeu'), await db.pessoa('Tomé')], g = await db.grupo(a); for (const x of [b]) await db.rpc(x, 'entrar_no_grupo', {p_codigo: g.codigo});
+  for (const x of [b, c]) await falha(db.rpc(x, 'salvar_tema', {p_grupo: g.g, p_tema: 'Terror'}), /Só um admin/); await db.rpc(a, 'salvar_tema', {p_grupo: g.g, p_tema: 'Terror'}); assert.equal((await db.rpc(c, 'ver_convite', {p_codigo: g.codigo})).tema, 'Terror');
+  const l = await db.livro(b, 'Iracema', 200); for (const x of [a, c]) await falha(db.rpc(x, 'marcar_livro', {p_livro: l, p_grupos: []}), /não está na sua estante/);
+  const h = await db.grupo(c); await db.rpc(c, 'salvar_tema', {p_grupo: h.g, p_tema: 'Romance'}); await db.rpc(b, 'marcar_livro', {p_livro: l, p_grupos: [h.g]}); // grupo alheio na lista não cria nada nele
+  assert.deepEqual((await db.sql('select grupo, vale from public.livros_no_grupo where livro = $1', [l])), [{grupo: g.g, vale: false}]);
+  const x = randomUUID(), f = `${b}/${x}.jpg`; await db.rpc(b, 'registrar_leitura', {p_id: x, p_livro: l, p_ate: 12, p_foto: f}); await db.como(b, `insert into storage.objects (bucket_id, name) values ('fotos', $1)`, [f]);
+  const ve = async q => [(await db.como(q, 'select 1 from public.leituras where id = $1', [x])).length, (await db.como(q, 'select 1 from storage.objects where name = $1', [f])).length]; assert.deepEqual(await ve(b), [1, 1]); assert.deepEqual(await ve(a), [0, 0]); assert.deepEqual(await ve(c), [0, 0]);
+  await db.rpc(b, 'marcar_livro', {p_livro: l, p_grupos: [g.g]}); assert.deepEqual(await ve(a), [1, 1]); assert.deepEqual(await ve(c), [0, 0]);
 });

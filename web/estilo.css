@@ -1,4 +1,4 @@
-/* Lectio: púrpura romana, papel branco e amarelo de marca-texto. */
+/* púrpura romana, papel branco e amarelo de marca-texto. */
 :root{color-scheme:light dark;
  --beira:light-dark(#8d2a55,#6a1c3e);--cheio:light-dark(#6b1238,#ff9fc3);--trilho:light-dark(#ead9e1,#4a2c3b);
  --chave0:light-dark(#957686,#6b4b5b);--chave1:light-dark(#8a1a4b,#c2447a);--avisob:light-dark(#ffd93b,#8a1a4b);
@@ -179,7 +179,7 @@ dialog::backdrop{background:#1a050dc0}
 .campo{padding-top:calc(10px + env(safe-area-inset-top,0px))}
 .entrada{min-height:100dvh;background:var(--campo);color:var(--sobre);display:grid;align-content:center;padding:calc(24px + env(safe-area-inset-top,0px)) 24px calc(24px + env(safe-area-inset-bottom,0px))}
 .entrada .miolo{width:100%;max-width:400px;margin:auto;display:grid;gap:14px}
-.entrada h1{font-size:clamp(54px,18vw,84px)}
+.entrada h1{font-size:clamp(46px,16vw,80px)}
 body.fora #nav{display:none}body.fora #app{display:block}body.fora #tela{padding:0}
 .faixa{background:var(--marca);color:var(--tinta);padding:8px 16px;font-size:14px;font-weight:600;text-align:center}
 .pendente{color:var(--vinho);font-size:14px;font-weight:600}

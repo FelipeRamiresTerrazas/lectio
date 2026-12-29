@@ -30,10 +30,10 @@ const Dados = (() => {
   const CONTA = {
     invalid_credentials: 'E-mail ou senha não conferem. Se você criou a conta pelo Google, entre por ele.',
     user_already_exists: 'Já existe uma conta com esse e-mail. Use “Entrar”.', email_exists: 'Já existe uma conta com esse e-mail. Use “Entrar”.',
-    email_address_not_authorized: 'O Lectio ainda não consegue mandar e-mail para esse endereço. Avise quem te convidou.',
+    email_address_not_authorized: `O ${NOME} ainda não consegue mandar e-mail para esse endereço. Avise quem te convidou.`,
     email_address_invalid: 'Esse e-mail não foi aceito. Confira se está escrito certo.', validation_failed: 'Confira o e-mail e a senha.',
-    signup_disabled: 'O Lectio não está aceitando contas novas agora.', email_provider_disabled: 'A entrada com e-mail está desligada agora.',
-    over_email_send_rate_limit: 'O Lectio mandou e-mails demais há pouco. Tente de novo daqui a uma hora.', over_request_rate_limit: 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.',
+    signup_disabled: `O ${NOME} não está aceitando contas novas agora.`, email_provider_disabled: 'A entrada com e-mail está desligada agora.',
+    over_email_send_rate_limit: `O ${NOME} mandou e-mails demais há pouco. Tente de novo daqui a uma hora.`, over_request_rate_limit: 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.',
     email_not_confirmed: 'Confirme seu e-mail antes de entrar.',
     same_password: 'Essa já é a sua senha. Escolha outra.', user_banned: 'Essa conta está bloqueada.',
   };
@@ -42,7 +42,7 @@ const Dados = (() => {
     const x = new Error(CONTA[e.code]); x.tipo = 'regra'; x.codigo = e.code;
     if (e.code === 'weak_password') x.message = e.reasons?.includes('pwned') ? 'Essa senha já apareceu em vazamentos. Escolha outra.' : 'Senha fraca. Use mais letras, números e símbolos.';
     else if (x.message) return x;
-    else if (e.name === 'AuthRetryableFetchError' || !e.status) x.tipo = 'rede', x.message = 'Não deu para falar com o Lectio. Confira a internet e tente de novo.';
+    else if (e.name === 'AuthRetryableFetchError' || !e.status) x.tipo = 'rede', x.message = `Não deu para falar com o ${NOME}. Confira a internet e tente de novo.`;
     else if (e.name === 'AuthSessionMissingError' || e.status === 401 || e.status === 403) x.message = 'Esse link não vale mais. Peça outro.';
     else x.message = 'Não deu certo agora. Tente de novo daqui a pouco.', console.error(e);
     return x;

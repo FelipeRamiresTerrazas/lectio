@@ -1,4 +1,4 @@
-// Avatares do Lectio: criaturas de fantasia e bichos que leem, desenhados aqui. Cada um é [nome, cor do corpo, cor da capa do livro, rosto, o que passa na frente do livro, se tem patas, cor da roupa].
+// Avatares do app: criaturas de fantasia e bichos que leem, desenhados aqui. Cada um é [nome, cor do corpo, cor da capa do livro, rosto, o que passa na frente do livro, se tem patas, cor da roupa].
 // Fundo transparente: a cor de cada pessoa aparece atrás. A lista de códigos também está no banco (perfis_avatar_conhecido).
 const AVATARES = (() => {
   const K = '#3a0f22', creme = '#fff3e6', escuroO = '#2a0716';

@@ -79,8 +79,8 @@ const Post = (() => {
 
   // A marca d'água: as três lombadas do ícone e o nome. "a" é o meio ou, com lado -1 e 1, a ponta esquerda ou direita.
   function marca(x, a, base, c, lado = 0){
-    x.font = MAR(46); x.textAlign = 'left'; x.fillStyle = c; const n = x.measureText('Lectio').width + 62; a = lado < 0 ? a + 4 : lado > 0 ? a - n : a - n / 2;
-    [[0, 27], [16, 39], [32, 22]].forEach(([d, t]) => { x.beginPath(); caixa(x, a + d, base - 3 - t, 12, t, [4, 4, 0, 0]); x.fill(); }); x.fillRect(a - 4, base - 1, 52, 4); x.fillText('Lectio', a + 62, base);
+    x.font = MAR(46); x.textAlign = 'left'; x.fillStyle = c; const n = x.measureText(NOME).width + 62; a = lado < 0 ? a + 4 : lado > 0 ? a - n : a - n / 2;
+    [[0, 27], [16, 39], [32, 22]].forEach(([d, t]) => { x.beginPath(); caixa(x, a + d, base - 3 - t, 12, t, [4, 4, 0, 0]); x.fill(); }); x.fillRect(a - 4, base - 1, 52, 4); x.fillText(NOME, a + 62, base);
   }
 
   // Título, autor e os números do dia. Devolve a altura e como pintar.
@@ -97,7 +97,7 @@ const Post = (() => {
   }
   // A frase, no maior corpo que cabe em "alt". Sem frase, o livro toma o lugar dela.
   function citacao(x, d, {x0, larg, alt, meio, fonte = LIT, max = 88, min = 28, entre = 1.36, aspas = true, tinta, detalhe, grifo}){
-    const so = !d.frase, F = so ? MAR : fonte, E = so ? 1.14 : entre, topo = so ? 60 : 0, c = cabe(x, so ? d.titulo || 'Lectio' : aspas ? `“${d.frase}”` : d.frase, F, larg, alt - topo, so ? 112 : max, min, E, meio), passo = c.t * E;
+    const so = !d.frase, F = so ? MAR : fonte, E = so ? 1.14 : entre, topo = so ? 60 : 0, c = cabe(x, so ? d.titulo || NOME : aspas ? `“${d.frase}”` : d.frase, F, larg, alt - topo, so ? 112 : max, min, E, meio), passo = c.t * E;
     return {t:c.t, alto:topo + c.linhas.length * passo, pinta(y){
       const a = meio ? x0 + larg / 2 : x0; x.textAlign = meio ? 'center' : 'left';
       if (so){ x.font = FIG(600, 34); x.fillStyle = detalhe; x.fillText('Estou lendo', a, y + 32); y += topo; }

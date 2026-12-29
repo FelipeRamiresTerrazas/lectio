@@ -1,4 +1,6 @@
-# Lectio
+# Paginatim
+
+Latim para “página por página”. O nome que as pessoas leem mora em `nome`, em `web/config.js`; `npm run preparar` o leva para o manifesto, o `index.html` e o `sw.js`. Endereço, repositório, projeto do Supabase, chaves guardadas no aparelho e cache continuam `lectio`: trocar esses nomes desligaria quem já instalou.
 
 App web de desafio de leitura entre amigos, instalável no iPhone e no Android.
 

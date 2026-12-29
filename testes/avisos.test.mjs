@@ -86,3 +86,8 @@ test('o selo é um JWT ES256 que a chave pública confere', async () => {
   const k = await crypto.subtle.importKey('raw', de64(par.publica), {name: 'ECDSA', namedCurve: 'P-256'}, false, ['verify']);
   assert.ok(await crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-256'}, k, de64(s), new TextEncoder().encode(`${h}.${c}`)));
 });
+
+test('tema: livro que não vale no grupo não avisa esse grupo, mas avisa o outro', async () => {
+  const [g, a, b] = await cena('Vera', 'Wil'), c = await db.pessoa('Xico'), h = await db.grupo(c); await db.rpc(a, 'entrar_no_grupo', {p_codigo: h.codigo}); await liga(b, 'wil'); await liga(c, 'xico');
+  await db.rpc(a, 'salvar_tema', {p_grupo: g.g, p_tema: 'Poesia'}); const l = await db.livro(a); await db.rpc(a, 'marcar_livro', {p_livro: l, p_grupos: []}); assert.deepEqual(nomes(await prepara(await db.le(a, l, 5), a)), ['xico']);
+});

@@ -38,9 +38,9 @@ test('nada nos arquivos começa na raiz do domínio, e o que fica no aparelho le
   assert.match(js, /storageKey: 'lectio:/); for (const l of js.matchAll(/localStorage\.\w+\(([^)]*)/g)) assert.match(l[1], /^'lectio:'/);
 });
 
-test('notificação: sempre mostra algo, e o toque abre o Lectio, nunca o site vizinho', async () => {
+test('notificação: sempre mostra algo, e o toque abre o app, nunca o site vizinho', async () => {
   const t = trabalhador([]), n = {close(){}}; await t.dispara('push', {data: {json: () => ({titulo: 'Ana', corpo: 'Leu 12 páginas de Iracema', etiqueta: 'abc'})}}); await t.dispara('push', {data: null});
-  assert.equal(t.mostrados[0][0], 'Ana'); assert.equal(t.mostrados[0][1].tag, 'abc'); assert.equal(t.mostrados[1][0], 'Lectio'); assert.ok(t.mostrados[1][1].body); assert.equal(t.mostrados[1][1].renotify, undefined); // sem etiqueta, "renotify" dá erro
+  assert.equal(t.mostrados[0][0], 'Ana'); assert.equal(t.mostrados[0][1].tag, 'abc'); assert.equal(t.mostrados[1][0], 'Paginatim'); assert.ok(t.mostrados[1][1].body); assert.equal(t.mostrados[1][1].renotify, undefined); // sem etiqueta, "renotify" dá erro
   for (const k of ['icon', 'badge']) assert.ok(existsSync(new URL('../web/' + t.mostrados[0][1][k], import.meta.url)), k);
   const vizinho = {url: 'https://exemplo.github.io/historia/', focus(){ assert.fail('focou o vizinho'); }}; t.janelas.push(vizinho); await t.dispara('notificationclick', {notification: n}); assert.deepEqual(t.abertas, [PASTA + '#grupo']);
   const recados = []; let foco = 0; t.janelas.push({url: PASTA + '#hoje', focus: async () => { foco++; }, postMessage: x => recados.push(x.abre)}); await t.dispara('notificationclick', {notification: n}); assert.deepEqual([recados, foco, t.abertas.length], [['grupo'], 1, 1]);

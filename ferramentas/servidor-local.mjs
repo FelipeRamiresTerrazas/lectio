@@ -1,4 +1,4 @@
-// Imita as partes do Supabase que o Lectio usa, em cima de um Postgres local, para testar sem tocar no projeto de verdade.
+// Imita as partes do Supabase que o app usa, em cima de um Postgres local, para testar sem tocar no projeto de verdade.
 // Uso: npm run local (precisa de um Postgres; ver PGHOST/PGPORT em testes/banco.mjs). NÃO serve para produção: não confere senha nem assinatura.
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
@@ -8,6 +8,7 @@ import {randomUUID} from 'node:crypto';
 
 const TIPOS = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2'};
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+const NOME = /nome: '([^']+)'/.exec(await readFile(new URL('../web/config.js', import.meta.url), 'utf8'))[1];
 export const LIVROS = [['Torto arado', 'Itamar Vieira Junior', 264], ['Vidas secas', 'Graciliano Ramos', 176], ['O hobbit', 'J. R. R. Tolkien', null]]
   .map(([titulo, autor, paginas], i) => ({google_id: 'g' + i, titulo, autor, paginas, capa: null, ano: '2019', editora: 'Exemplo', idioma: 'pt'}));
 
@@ -35,7 +36,7 @@ export async function sobe(db, porta = 0){
         if (u.pathname === '/' || u.pathname === '/lectio'){ res.writeHead(302, {location: '/lectio/' + u.search}); return res.end(); }
         if (!u.pathname.startsWith('/lectio/')) return manda(404, {});
         const f = decodeURIComponent(u.pathname.slice(7)).replace(/^\/$/, '/index.html'); if (f.includes('..')) return manda(400, {});
-        if (f === '/config.js'){ res.writeHead(200, {'content-type': 'text/javascript'}); return res.end(`window.LECTIO = {url: location.origin, chave: 'local', semCopia: true, notificacoes: ${est.notificacoes}, enviaEmail: ${est.envia}};`); }
+        if (f === '/config.js'){ res.writeHead(200, {'content-type': 'text/javascript'}); return res.end(`window.LECTIO = {nome: '${NOME}', url: location.origin, chave: 'local', semCopia: true, notificacoes: ${est.notificacoes}, enviaEmail: ${est.envia}};`); }
         const c = await readFile(new URL('../web' + f, import.meta.url)).catch(() => null); if (!c) return manda(404, {});
         res.writeHead(200, {'content-type': TIPOS[extname(f)] || 'application/octet-stream'}); return res.end(c);
       }
@@ -107,5 +108,5 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href){
   const {novoBanco} = await import('../testes/banco.mjs'), db = await novoBanco('lectio_local');
   await db.sql(`create or replace function privado.agora() returns timestamptz language sql stable set search_path = '' as 'select now()'`);
   for (const n of ['Felipe', 'Lívia', 'Caio']) await db.pessoa(n);
-  console.log('Lectio local em', (await sobe(db, 5173)).url);
+  console.log('App local em', (await sobe(db, 5173)).url);
 }

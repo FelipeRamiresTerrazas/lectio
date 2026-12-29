@@ -24,9 +24,14 @@ for (const [nome, px, s] of [['192.png', 192, svg(112, 1.12)], ['512.png', 512, 
 const barra = (x, y, l) => `<rect x="${x}" y="${y}" width="${l}" height="${78 - y}" rx="3"/>`;
 await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><g fill="#fff">${barra(20, 34, 16)}${barra(40, 16, 18)}${barra(62, 40, 16)}<rect x="12" y="80" width="72" height="6" rx="2"/></g></svg>`), {density: 300}).resize(96, 96).png().toFile(w('icones/selo-96.png').pathname);
 
+// O nome do app mora em web/config.js; daqui ele vai para os três lugares que não conseguem lê-lo de lá.
+const nome = /nome: '([^']+)'/.exec(readFileSync(w('config.js'), 'utf8'))[1], troca = (f, ...pares) => { let t = readFileSync(w(f), 'utf8'); for (const [re, v] of pares){ if (!re.test(t)) throw new Error(`${f}: não achei ${re}`); t = t.replace(re, v); } writeFileSync(w(f), t); };
+troca('manifest.webmanifest', [/"name": "[^"]*"/, `"name": "${nome}"`], [/"short_name": "[^"]*"/, `"short_name": "${nome}"`]);
+troca('index.html', [/<title>[^<]*/, `<title>${nome}`], [/(apple-mobile-web-app-title" content=")[^"]*/, `$1${nome}`], [/<h1>[^<]*/, `<h1>${nome}`]);
+
 const lista = d => readdirSync(w(d)).flatMap(f => statSync(w(d + f)).isDirectory() ? lista(d + f + '/') : [d + f]);
 const arquivos = lista('').filter(f => f !== 'sw.js' && !f.endsWith('.txt') && !f.startsWith('.') && !f.startsWith('_')).sort(), h = createHash('sha256');
 for (const f of arquivos) h.update(f).update(readFileSync(w(f)));
 const versao = 'lectio-' + h.digest('hex').slice(0, 12);
-writeFileSync(w('sw.js'), readFileSync(new URL('sw-modelo.js', import.meta.url), 'utf8').replace('__VERSAO__', versao).replace('__CASCA__', JSON.stringify(['./', ...arquivos.filter(f => f !== 'index.html')])));
+writeFileSync(w('sw.js'), readFileSync(new URL('sw-modelo.js', import.meta.url), 'utf8').replace('__VERSAO__', versao).replace('__NOME__', nome).replace('__CASCA__', JSON.stringify(['./', ...arquivos.filter(f => f !== 'index.html')])));
 console.log(versao, arquivos.length, 'arquivos');
