@@ -52,3 +52,8 @@ test('o manifesto vem da rede, para instalar já com o nome novo; a cópia só e
   t.rede.resposta = {ok: true, nome: 'novo'}; assert.equal((await t.pede(m)).nome, 'novo'); assert.deepEqual(t.pedidos, [[m, 'no-cache']]);
   t.rede.resposta = {ok: false}; assert.equal(await t.pede(m), 'cópia de ' + m); t.rede.caiu = true; assert.equal(await t.pede(m), 'cópia de ' + m); assert.equal(await t.pede(PASTA, 'navigate'), 'cópia de ' + PASTA);
 });
+
+test('nenhuma ação da tela tem o mesmo nome de outra: a segunda engoliria a primeira', () => {
+  const js = readFileSync(new URL('../web/app.js', import.meta.url), 'utf8'), corpo = js.slice(js.indexOf('const acoes = {')), nomes = [...corpo.slice(0, corpo.indexOf('\n};')).matchAll(/(?:^  |(?<=[,}] ))(?:async )?([a-zA-Z]+)(?=\([^)]*\)\{|: (?:async )?(?:\(|[a-zA-Z]+ =>))/gm)].map(m => m[1]);
+  assert.ok(nomes.length > 60); assert.deepEqual(nomes.filter((n, i) => nomes.indexOf(n) !== i), []);
+});

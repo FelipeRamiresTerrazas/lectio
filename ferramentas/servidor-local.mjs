@@ -89,7 +89,7 @@ export async function sobe(db, porta = 0){
         }
         const fn = /^rpc\/([a-z_]+)$/.exec(resto)?.[1]; if (!fn) return manda(404, {code: 'PGRST125', message: 'só funções'});
         const a = JSON.parse(corpo.toString() || '{}'), ks = Object.keys(a).filter(k => /^p_[a-z_]+$/.test(k));
-        const r = await db.como(eu, `select to_jsonb(public.${fn}(${ks.map((k, i) => `${k} => $${i + 1}`).join(', ')})) as v`, ks.map(k => a[k]), eu ? 'authenticated' : 'anon');
+        const r = await db.como(eu, `select to_jsonb(public.${fn}(${ks.map((k, i) => `${k} => $${i + 1}`).join(', ')})) as v`, ks.map(k => Array.isArray(a[k]) && a[k].some(x => x && typeof x === 'object') ? JSON.stringify(a[k]) : a[k]), eu ? 'authenticated' : 'anon');
         return manda(200, r[0]?.v ?? null);
       }
       if (parte === 'functions' && resto === 'avisar'){

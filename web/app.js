@@ -118,7 +118,7 @@ const itemPreso = (tipo,n,t,sub) => `<button class="item preso" data-a="premium"
 const item = (a,n,t,sub = '',v = '') => `<button class="item" data-a="${a}" data-v="${esc(v)}">${ic(n)}<span class="cresce"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>${ic('vai')}</button>`;
 function livroLinha(id, sub, a='livro'){
   const b = livro(id), n = progresso(id), t = paginasDe(id);
-  return `<button class="livro" data-a="${a}" data-v="${esc(id)}">${capa(b,72)}<span><h3>${esc(b.titulo)}</h3><small>${esc(b.autor)}</small>${sub ?? (n ? `${barra(n,t)}<small>página ${n} de ${t}</small>` : `<br><small>${pgs(t)}</small>`)}</span></button>`;
+  return `<button class="livro" data-a="${a}" data-v="${esc(id)}">${capa(b,72)}<span><h3>${esc(b.titulo)}</h3><small>${esc(b.autor)}</small>${sub ?? (n ? `${barra(n,t)}<small>página ${n} de ${t}</small>` : `<br><small>${t ? pgs(t) : 'Páginas a informar'}</small>`)}</span></button>`;
 }
 function ato(l, comAcoes){
   const p = pessoa(l.quem), b = livro(l.livro), url = l.fotoLocal || (l.foto && !esconde(l.quem) && !S.protecao.denunciei.includes(l.id) && Dados.foto(l.foto));
@@ -328,15 +328,16 @@ function procura(q, mostra){ // espera a pessoa parar de digitar
 const AVISOS = {rede:'Sem internet, a busca no catálogo não funciona.', chave:'A busca no catálogo ainda não foi ligada.', cota:'O catálogo está com buscas demais agora. Tente de novo daqui a pouco.', catalogo:'O catálogo não respondeu agora.'};
 function resultados(q, a){
   const meus = naEstante(q), tem = new Set(meus.map(id => chaveLivro(livro(id)))), fora = catalogo.q === q.trim() ? catalogo.livros.filter(b => !tem.has(chaveLivro(b))) : [];
-  return `${meus.map(id => livroLinha(id, `<br><small>${pgs(paginasDe(id))}, em “${nomeLista(listaDe(id))}”</small>`, a)).join('')}
+  return `${meus.map(id => livroLinha(id, `<br><small>${paginasDe(id) ? `${pgs(paginasDe(id))}, em` : 'Em'} “${nomeLista(listaDe(id))}”</small>`, a)).join('')}
   ${fora.map(b => `<button class="livro" data-a="doCatalogo" data-v="${catalogo.livros.indexOf(b)}">${capa(b,72)}<span><h3>${esc(b.titulo)}</h3><small>${esc(b.autor || 'Autor não informado')}<br>${[b.paginas && pgs(b.paginas), b.editora, b.ano].filter(Boolean).map(esc).join(', ')}</small></span></button>`).join('')}
   ${catalogo.indo ? '<p class="fraco" role="status">Buscando no catálogo…</p>' : q.trim().length < 3 ? '<p class="fraco">Digite pelo menos 3 letras.</p>' : `<div class="bloco"><p>${catalogo.falta ? AVISOS[catalogo.falta] || AVISOS.catalogo : fora.length || meus.length ? 'Não é nenhum destes?' : `Não achei “${esc(q)}”. Confira se as palavras estão inteiras, ou cadastre à mão: bastam o título e as páginas.`}</p><div>${bt('manual','Cadastrar à mão','fino')}</div></div>${fora.length && catalogo.fonte === 'openlibrary' ? '<p class="fraco">Catálogo: <a href="https://openlibrary.org" target="_blank" rel="noopener" style="color:inherit">Open Library</a></p>' : ''}`}`;
 }
 function estanteMiolo(){
   if (ui.busca.trim()) return resultados(ui.busca,'livro');
-  const ids = S.estante[ui.lista], fila = ui.lista === 'fila';
+  const tudoDela = S.estante[ui.lista], fila = ui.lista === 'fila', ids = ui.todos === ui.lista || fila ? tudoDela : tudoDela.slice(0,60);
   return `<div class="abas" role="group" aria-label="Listas">${LISTAS.map(([k,t]) => `<button class="chip" data-a="lista" data-v="${k}" aria-pressed="${ui.lista===k}">${t} <span>${S.estante[k].length}</span></button>`).join('')}</div>
-  ${ids.length ? ids.map((id,i) => fila ? `<div class="linhaflex"><div class="cresce">${livroLinha(id, `<br><small>${i ? `${i+1}º da fila` : 'O próximo a abrir'}</small>`)}</div><div>${icone('sobe','cima',`Subir ${livro(id).titulo}`,id,i?'':'disabled')}<br>${icone('desce','baixo',`Descer ${livro(id).titulo}`,id,i<ids.length-1?'':'disabled')}</div></div>` : livroLinha(id)).join('') : '<div class="bloco"><p>Lista vazia. Busque um título acima e escolha onde guardar.</p></div>'}`;
+  ${ids.length ? ids.map((id,i) => fila ? `<div class="linhaflex"><div class="cresce">${livroLinha(id, `<br><small>${i ? `${i+1}º da fila` : 'O próximo a abrir'}</small>`)}</div><div>${icone('sobe','cima',`Subir ${livro(id).titulo}`,id,i?'':'disabled')}<br>${icone('desce','baixo',`Descer ${livro(id).titulo}`,id,i<ids.length-1?'':'disabled')}</div></div>` : livroLinha(id)).join('') : '<div class="bloco"><p>Lista vazia. Busque um título acima e escolha onde guardar.</p></div>'}
+  ${ids.length < tudoDela.length ? bt('verTodos',`Mostrar os ${tudoDela.length}`,'fino largo') : ''}<div>${item('goodreads','convite','Trazer do Goodreads','Seus livros e listas de lá')}</div>`;
 }
 
 /* ---------- folhas (painéis que sobem) ---------- */
@@ -363,6 +364,14 @@ const folhas = {
   },
   tema(f){ return {t:'Tema do grupo', c:`<div class="chips" role="group" aria-label="Tema do grupo">${['',...TEMAS].map(t => `<button class="chip" data-a="temaSet" data-v="${esc(t)}" aria-pressed="${!f.outro && f.tema === t}">${t || 'Sem tema'}</button>`).join('')}<button class="chip" data-a="temaOutro" aria-pressed="${!!f.outro}">Outro</button></div>${f.outro ? campo('tOutro','Qual?','tema',f.tema,'maxlength="30"') : ''}
       <p class="fraco">Com um tema, cada pessoa marca se o livro dela vale neste grupo. ${f.novo ? '' : 'Muda só as próximas leituras: os pontos já ganhos ficam.'}</p><p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarTema','Salvar','vinho largo')}; },
+  goodreads(f){
+    const r = f.r, escolhe = rot => `<label class="bt ${r ? 'texto' : 'vinho'} largo" for="arquivoG">${rot}</label><input type="file" id="arquivoG" accept=".csv,.txt,text/csv,text/plain,text/comma-separated-values,application/csv,application/vnd.ms-excel" class="some">`;
+    if (!r) return {t:'Trazer do Goodreads', c:`<p>O aplicativo do Goodreads não exporta. O site, sim:</p><ol class="passos"><li><span>No navegador, abra a <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener">página de exportar do Goodreads</a>. No celular, peça a <b>versão para computador</b> no menu do navegador.</span></li><li><span>Toque em <b>Export Library</b> e espere aparecer o link <b>Your export from…</b> Pode levar alguns minutos.</span></li><li><span>Toque nesse link para baixar o arquivo, volte aqui e escolha o arquivo.</span></li></ol><p class="fraco">Usamos só título, autor, páginas, lista e data. Suas notas e resenhas não saem deste aparelho. Os livros trazidos não valem pontos nem Day streak.</p><p class="erro" id="erroF" role="alert"></p>`, p:escolhe('Escolher o arquivo')};
+    const conta = LISTAS.map(([k,t]) => [t, r.novos.filter(b => b.lista === k).length]).filter(x => x[1]), lendo = r.novos.filter(b => b.lista === 'lendo'), semPag = r.novos.filter(b => !b.paginas && b.lista !== 'lendo').length, outras = Object.entries(r.outras);
+    return {t:'Trazer do Goodreads', c:`<div class="pilha"><p class="rot">${r.novos.length ? `${plural(r.novos.length,'livro','livros')} para trazer` : 'Nada novo para trazer'}</p><ul class="atos">${conta.map(([t,n]) => `<li><span class="cresce">${t}</span><b>${n}</b></li>`).join('')}</ul>${r.ja ? `<p class="fraco">${r.ja === 1 ? '1 já está na sua estante e fica como está.' : `${r.ja} já estão na sua estante e ficam como estão.`}</p>` : ''}${r.novos.length && outras.length ? `<p class="fraco">De listas que você criou lá: ${esc(lista(outras.slice(0,4).map(([n,q]) => `${n} (${q})`).concat(outras.length > 4 ? ['outras'] : [])))}. Os que você leu vão para “Terminei”, e o resto para “Quero ler”.</p>` : ''}${semPag ? `<p class="fraco">${semPag === 1 ? '1 veio' : `${semPag} vieram`} sem o número de páginas. Você informa quando for ler.</p>` : ''}</div>
+      ${lendo.length ? `<div class="pilha"><p class="rot">Onde você parou?</p>${lendo.map(b => `<div class="bloco pilha"><p><b>${esc(b.titulo)}</b><br><small>${esc(b.autor)}${b.paginas ? `${b.autor ? ', ' : ''}${pgs(b.paginas)}` : ''}</small></p>${b.paginas ? '' : campo('gt'+b.id,'Quantas páginas tem?','t'+b.id,f['t'+b.id],'type="number" inputmode="numeric" min="1" max="20000"')}${campo('gp'+b.id,'Página em que você está','p'+b.id,f['p'+b.id],'type="number" inputmode="numeric" min="0" placeholder="0"')}</div>`).join('')}${lendo.some(b => !b.paginas) ? '<small>Sem o número de páginas, o livro vai para “Quero ler”.</small>' : ''}</div>` : ''}<p class="erro" id="erroF" role="alert"></p>`,
+      p:`${r.novos.length ? bt('trazer',`Trazer ${plural(r.novos.length,'livro','livros')}`,'vinho largo') : ''}${escolhe('Escolher outro arquivo')}`};
+  },
   edicao(f){ // páginas da edição da pessoa e, se ela já começou, onde está
     const b = f.novo || livro(f.id);
     return {t:f.acerta ? 'Acertar páginas' : 'Sua edição', c:`<div class="linhaflex">${capa(b,56)}<div><h3>${esc(b.titulo)}</h3><small>${esc(b.autor)}</small></div></div>
@@ -651,7 +660,7 @@ const acoes = {
     abre('numeros',{livro:id, e:Estatisticas.conta(todas, {hoje:S.hoje, terminados:S.estante.terminei.length, livro:id && {id, total:paginasDe(id), pag:progresso(id)}})});
   }),
   corApp(v){ corApp = Aparencia.valida(v); Guarda.poe('cor', corApp); tudo(); },
-  lista(v){ ui.lista = v; pinta(); document.querySelector('.chip[aria-pressed=true]')?.scrollIntoView?.({block:'nearest',inline:'center'}); },
+  verTodos(){ ui.todos = ui.lista; pinta(); }, lista(v){ ui.todos = null; ui.lista = v; pinta(); document.querySelector('.chip[aria-pressed=true]')?.scrollIntoView?.({block:'nearest',inline:'center'}); },
   async instalar(){
     const p = pedeInstalar; if (!p) return abre('instalar');
     pedeInstalar = null; p.prompt(); const {outcome} = await p.userChoice; // o pedido só vale uma vez; o navegador manda outro depois
@@ -694,7 +703,7 @@ const acoes = {
   doCatalogo(v){ const b = catalogo.livros[Number(v)]; return folhaAtual()?.tipo === 'escolher' ? usaLivro(null, b) : abre('livro',{novo:b}); },
   guardar(v){
     const f = folhaAtual(), b = f.novo || livro(f.id), ant = !f.novo && S.meu[b.id];
-    if (!ant && (v === 'lendo' || !b.paginas)) return abre('edicao',{novo:f.novo, id:f.id, para:v, paginas:b.paginas, atual:0});
+    if (ant ? v === 'lendo' && !ant.total : v === 'lendo' || !b.paginas) return abre('edicao',{novo:f.novo, id:f.id, para:v, paginas:b.paginas || ant?.total, atual:0});
     if (ant?.lista === v) return;
     return faz(async () => {
       const id = await meuLivro(b); await Dados.rpc('guardar_livro',{p_livro:id, p_lista:v, p_paginas:ant ? null : b.paginas}); await recarrega();
@@ -702,7 +711,7 @@ const acoes = {
       avisa(`Guardado em “${nomeLista(v)}”`, () => ant ? pede('guardar_livro',{p_livro:id, p_lista:ant.lista, p_pagina:ant.pag}) : pede('tirar_livro',{p_livro:id}));
     });
   },
-  acertar(v){ abre('edicao',{id:v, acerta:true, para:listaDe(v), paginas:paginasDe(v), atual:progresso(v)}); },
+  acertar(v){ abre('edicao',{id:v, acerta:true, para:listaDe(v), paginas:paginasDe(v) || '', atual:progresso(v)}); },
   salvarEdicao(){
     const f = folhaAtual(), n = inteiro(f.paginas), at = f.para === 'lendo' || f.acerta ? inteiro(f.atual || 0) : null;
     if (!(n > 0 && n <= 20000)) return erroNaFolha('Informe o número de páginas.');
@@ -723,6 +732,24 @@ const acoes = {
     if (!titulo) return erroNaFolha('Falta o título.'); if (!(n > 0 && n <= 20000)) return erroNaFolha('Informe o número de páginas.');
     const b = {titulo, autor:(f.autor||'').trim(), paginas:n}; ui.pilha.pop();
     return f.ler ? usaLivro(null, b) : abre('livro',{novo:b});
+  },
+  goodreads: () => abre('goodreads'),
+  trazer(){
+    const f = folhaAtual(), livros = [];
+    for (const b of f.r.novos){
+      const x = {id:b.id, titulo:b.titulo, autor:b.autor, lista:b.lista, paginas:b.paginas, pagina:0, quando:b.quando};
+      if (b.lista === 'lendo'){
+        const tot = String(f['t'+b.id] ?? '').trim(), pag = String(f['p'+b.id] ?? '').trim(); if (!b.paginas && tot) x.paginas = inteiro(tot); if (pag) x.pagina = inteiro(pag);
+        if (x.paginas === null) Object.assign(x, {lista:'quero', pagina:0});
+        else if (!(x.paginas > 0 && x.paginas <= 20000)) return erroNaFolha(`Confira quantas páginas tem “${b.titulo}”.`);
+        else if (!(x.pagina >= 0 && x.pagina < x.paginas)) return erroNaFolha(`Confira a página de “${b.titulo}”: ele tem ${pgs(x.paginas)}.`);
+      }
+      livros.push(x);
+    }
+    return faz(async () => {
+      let n = 0; for (let i = 0; i < livros.length; i += Goodreads.LOTE) n += await Dados.rpc('importar_livros',{p_livros:livros.slice(i, i + Goodreads.LOTE)}); // repetir depois de uma falha não duplica
+      await recarrega(); ui.busca = ''; ui.lista = livros.some(b => b.lista === 'lendo') ? 'lendo' : livros.some(b => b.lista === 'terminei') ? 'terminei' : 'quero'; fecha(); tudo(); ir('estante'); avisa(n === 1 ? '1 livro entrou na sua estante' : `${n.toLocaleString('pt-BR')} livros entraram na sua estante`);
+    });
   },
   // grupo
   novoGrupo: () => abre('novoGrupo',{d:structuredClone(PADRAO), quando:'nesta'}), tenhoConvite: () => abre('tenhoConvite'),
@@ -852,7 +879,7 @@ const acoes = {
 // Livro da vez: escolher já deixa pronto para registrar. Livro novo entra do início, com as páginas do catálogo.
 function abreRegistro(id){ Object.assign(reg, {livro:id, ate:null, feito:null, aberto:true}); ui.busca = ''; fecha(); tudo(); ir('hoje'); if (semMarca(id).length) acoes.vale(id); }
 function usaLivro(id, novoLivro){
-  if (novoLivro && !novoLivro.paginas) return abre('edicao',{novo:novoLivro, para:'lendo', atual:0});
+  if (novoLivro ? !novoLivro.paginas : !paginasDe(id)) return abre('edicao',{novo:novoLivro, id, para:'lendo', atual:0}); // sem o total não dá para registrar
   return faz(async () => {
     if (novoLivro){ id = await meuLivro(novoLivro); if (!S.meu[id]) await Dados.rpc('guardar_livro',{p_livro:id, p_lista:'lendo', p_paginas:novoLivro.paginas, p_pagina:0}); await recarrega(); }
     if (listaDe(id) !== 'lendo'){ await Dados.rpc('guardar_livro',{p_livro:id, p_lista:'lendo'}); await recarrega(); }
@@ -894,7 +921,19 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a]')
 document.addEventListener('input', e => digita[e.target.dataset?.i]?.(e.target.value, e.target));
 document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.target.form) return; e.preventDefault(); if (e.target.id === 'regAte') e.target.blur(); else if (e.target.id === 'com') acoes.enviarCom(); else if (e.target.closest('#folha') && e.target.type !== 'search') $('#folha .fpe .vinho:not([disabled])')?.click(); });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'formE') enviaEntrada(); });
+async function leGoodreads(campoG){
+  const f = folhaAtual(), arq = campoG.files[0]; campoG.value = ''; erroNaFolha('');
+  if (arq.size > Goodreads.MAXIMO) return erroNaFolha('Esse arquivo é grande demais para ser o do Goodreads.');
+  let r; try{ r = Goodreads.le(await Goodreads.abre(arq), chaveLivro); }catch(x){ console.error(x); r = {erro:'outro'}; }
+  if (folhaAtual() !== f || !S) return; // fechou enquanto lia
+  if (r.erro || !r.livros.length) return erroNaFolha(r.erro === 'outro' ? 'Esse não parece o arquivo do Goodreads. O certo costuma se chamar goodreads_library_export.csv.' : 'Esse arquivo está sem nenhum livro.');
+  const tem = new Set(Object.keys(S.meu).flatMap(id => [chaveLivro(livro(id)), livro(id).google])), novos = r.livros.filter(b => !tem.has(chaveLivro(b)) && !tem.has('goodreads:' + b.id)), outras = {};
+  for (const b of novos) if (b.de) outras[b.de] = (outras[b.de] || 0) + 1;
+  for (const k of Object.keys(f)) if (/^[tp]\d+$/.test(k)) delete f[k];
+  f.r = {novos, ja:r.livros.length - novos.length, outras}; pintaFolha();
+}
 document.addEventListener('change', async e => {
+  if (e.target.id === 'arquivoG' && e.target.files[0]) return leGoodreads(e.target);
   if (e.target.id !== 'foto' || !e.target.files[0]) return;
   const id = reg.feito; fotoIndo = true;
   try{ // reduz antes de enviar; redesenhar a foto também descarta o local em que ela foi tirada

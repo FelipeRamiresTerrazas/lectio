@@ -32,6 +32,7 @@ export async function novoBanco(nome){
       }catch(e){ await c.query('rollback'); throw e; }finally{ c.release(); }
     },
     async rpc(id, fn, args = {}){
+      args = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, Array.isArray(v) && v.some(x => x && typeof x === 'object') ? JSON.stringify(v) : v])); // lista de objetos é jsonb, como no PostgREST
       const ks = Object.keys(args);
       const r = await db.como(id, `select public.${fn}(${ks.map((k, i) => `${k} => $${i + 1}`).join(', ')}) as v`, ks.map(k => args[k]));
       return r[0]?.v;

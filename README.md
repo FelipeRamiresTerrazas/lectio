@@ -39,6 +39,12 @@ O app pergunta ao Supabase se o Google está ligado e avisa quando não está. F
 - com o remetente configurado, `enviaEmail: true` em `web/config.js` libera o "Esqueci minha senha". Se o envio for desligado, volte para `false`.
 - os links dos e-mails usam o fluxo implícito, para abrir em qualquer navegador: no iPhone eles abrem no Safari, não no app instalado.
 
+## Trazer do Goodreads
+`web/goodreads.js` lê no aparelho o CSV que o site do Goodreads exporta, e só título, autor, páginas, lista, data e o número do livro vão para o servidor. `importar_livros` grava em partes de até 500, sem criar leitura: não há ponto, Day streak nem notificação.
+- Trazer o mesmo arquivo de novo não repete livros, e o que já está na estante não muda.
+- Sem o número de páginas, o livro entra assim mesmo; só "Lendo" exige páginas.
+- Listas criadas pela pessoa lá: o que foi lido vai para "Terminei", o resto para "Quero ler".
+
 ## Premium (prévia)
 O Premium é de cada pessoa; grupos são grátis e sem limite. Nada é cobrado ainda, e o servidor não limita nada.
 - O que é grátis e as frases dos cadeados estão em `web/premium.js`. Só quem está em `privado.operadores` vê, no Perfil, a chave Grátis/Premium; para os demais, tudo fica aberto, e as estatísticas e a cor de fundo do avatar, que são novas, nem aparecem.
