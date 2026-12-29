@@ -47,7 +47,7 @@ test('do convite ao troféu: duas pessoas, pela tela', async () => {
   for (let i = 0; i < 3; i++) await a.toca('menos', 'semanas'); for (let i = 0; i < 4; i++) await a.toca('menos', 'freq'); await a.toca('gQuando', 'nesta'); await a.toca('salvarGrupo'); await a.le('Convidar amigos', '#folha');
   const link = a.texto('#folha .link'); assert.match(link, /^http:\/\/localhost:\d+\/lectio\/#convite=[0-9a-f]{20}/); await a.toca('fechar'); await a.le('Semana 1 de 1, faltam 4 dias'); 
   // O troféu, atrás da medalha
-  await a.toca('trofeuVer'); await a.le('vale', '#folha'); await a.toca('trofeu', 'atual'); await a.toca('tset', 'medalha:pena'); await a.toca('tset', 'metal:prata'); a.escreve('#frase', 'Ler é resistir'); await a.toca('salvarTrofeu'); await a.le('Troféu atualizado'); await a.le('Ler é resistir', '#folha'); await a.toca('fechar');
+  await a.toca('trofeuVer'); await a.le('vale', '#folha'); await a.toca('trofeu', 'atual'); await a.toca('tset', 'medalha:pena'); assert.equal(a.el('tset', 'metal:prata'), undefined, 'o metal vem do lugar'); a.escreve('#frase', 'Ler é resistir'); await a.toca('salvarTrofeu'); await a.le('Troféu atualizado'); await a.le('Ler é resistir', '#folha'); await a.toca('fechar');
   // Davi abre o link sem conta aberta: vê quem chamou, e só isso
   const b0 = await aparelho(null, {caminho: '/' + link.slice(link.indexOf('#'))}); await b0.le('Lia chamou você para ler junto'); await b0.le('Amici Librorum, com 1 leitor. Meta: 10 páginas por dia.'); assert.equal(b0.w.location.hash, '');
   // Com a conta já aberta no aparelho, o link sozinho não põe ninguém no grupo
@@ -320,6 +320,15 @@ test('post do troféu: quem venceu compartilha na hora e depois; só com o que �
   await a.toca('voltar'); await a.toca('irFechar', 'perfil'); await a.toca('postTrofeu'); await a.le('Modelo: Folhas', '#folha'); await a.le('Cor: Mar', '#folha'); await a.toca('fechar');
   await a.toca('ir', 'hoje'); await a.toca('registrar'); await a.toca('frase'); await a.toca('frasePost'); await a.le('Modelo: Estante', '#folha'); await a.toca('fechar'); // a escolha do troféu não muda a do post da leitura
   const b = await aparelho(y, {prepara: comPost().prepara}); await b.le('Ravena venceu', '#folha'); assert.equal(b.el('postTrofeu'), undefined); await b.toca('fechar'); await b.toca('ir', 'grupo'); await b.toca('pessoa', x); await b.le('Troféus', '#folha'); assert.equal(b.el('postTrofeu'), undefined, 'troféu dos outros não se compartilha'); assert.deepEqual([...a.erros, ...b.erros], []);
+});
+
+test('pódio: o resultado mostra os três lugares e quem ficou em 2º compartilha a prata', async () => {
+  await db.relogio(sp('2027-01-04', '09:00')); const n = ['Ravi', 'Sara', 'Téo', 'Ugo'], q = {}, l = {}; for (const x of n) q[x] = await db.pessoa(x); const g = await db.grupo(q.Ravi, {semanas: 1}); for (const x of n.slice(1)) await db.rpc(q[x], 'entrar_no_grupo', {p_codigo: g.codigo}); for (const x of n) l[x] = await db.livro(q[x], 'Livro ' + x, 300);
+  for (const [d, quem] of [['04', ['Ravi', 'Sara', 'Téo']], ['05', ['Ravi', 'Sara']], ['06', ['Ravi']]]){ await db.relogio(sp('2027-01-' + d, '09:00')); for (const x of quem) await db.le(q[x], l[x], 10); }
+  const antes = await aparelho(q.Sara); await antes.toca('ir', 'grupo'); await antes.toca('trofeuVer'); await antes.le('Ouro para o 1º lugar, prata para o 2º e bronze para o 3º.', '#folha');
+  await db.relogio(sp('2027-01-12', '09:00')); const p = comPost(), a = await aparelho(q.Sara, {prepara: p.prepara}); await a.le('Ravi venceu', '#folha'); assert.match(a.texto('.podio'), /Sara2º lugar.*Téo3º lugar/); assert.deepEqual([...a.d.querySelectorAll('#folha .medalha')].map(m => m.getAttribute('aria-label').split(',')[0]), ['Medalha ouro', 'Medalha prata', 'Medalha bronze']);
+  await a.toca('postTrofeu'); await espera(() => !a.el('postEnviar').disabled && p.textos.includes('2º lugar'), 'post da prata'); for (const [m, t] of [['podio', 'Prata no desafio'], ['manchete', 'Prata!']]){ p.textos.length = 0; await a.toca('postModelo', m); await espera(() => p.textos.includes(t), t); assert.ok(!p.textos.some(x => /Venci|1º/.test(x))); }
+  await a.toca('voltar'); await a.toca('irFechar', 'perfil'); await a.le('2º lugar', '#tela'); const u = await aparelho(q.Ugo); await u.le('Ravi venceu', '#folha'); assert.equal(u.el('postTrofeu'), undefined); assert.deepEqual([...antes.erros, ...a.erros, ...u.erros], []);
 });
 
 test('aparência: a cor escolhida vale no app todo, fica no aparelho e não vai ao servidor', async () => {

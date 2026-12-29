@@ -39,6 +39,7 @@ const EMBLEMAS = {
   estrela:['Estrela', (d,l)=>`<path d="M0-38 9-12 36-12 15 5 23 32 0 16-23 32-15 5-36-12-9-12z" fill="${d}"/><path d="M0-22 0 6M0 6 15 18M0 6-15 18M0 6 20-5M0 6-20-5" stroke="${l}" stroke-width="2"/>`],
 };
 let nMed = 0;
+// O metal mostra o lugar no desafio. Púrpura só em troféu de antes do pódio.
 function medalha(t, larg){
   const [,c1,c2,c3,c4] = METAIS[t.metal], [,f1,f2] = FITAS[t.fita], id = 'm'+(++nMed);
   let folhas = '';

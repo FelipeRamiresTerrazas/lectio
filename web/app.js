@@ -294,7 +294,8 @@ const telas = {
   },
 };
 const historico = (q,n) => S.leituras.filter(l => l.quem === q).slice(0,n).map(l => ato(l,true)).join('') || '<li>Nenhuma leitura ainda.</li>';
-const trofeuGanho = (t, meu) => `<div class="bloco trofeu">${medalha(t.trofeu,104)}<b>${esc(t.desafio)}</b><small>${esc(t.trofeu.frase)}</small><small>${diaCurto(t.dia)} de ${t.dia.slice(0,4)}</small>${meu ? `<button class="chip" data-a="postTrofeu" data-v="${t.desafioId}" aria-label="Compartilhar o troféu ${esc(t.desafio)}">${ic('envia')}Compartilhar</button>` : ''}</div>`;
+const lugarDe = t => t.lugar || 1;
+const trofeuGanho = (t, meu) => `<div class="bloco trofeu">${medalha(t.trofeu,104)}<b>${esc(t.desafio)}</b><small>${lugarDe(t)}º lugar</small><small>${esc(t.trofeu.frase)}</small><small>${diaCurto(t.dia)} de ${t.dia.slice(0,4)}</small>${meu ? `<button class="chip" data-a="postTrofeu" data-v="${t.desafioId}" aria-label="Compartilhar o troféu ${esc(t.desafio)}">${ic('envia')}Compartilhar</button>` : ''}</div>`;
 
 function postHtml(p){
   const b = livro(p.livro), meu = p.gostei.includes(EU), n = p.com.length;
@@ -373,7 +374,7 @@ const folhas = {
   criarPost(f){
     const T = f.trofeu, b = !T && livro(f.livro), {dias,hoje} = numerosPost(), M = T ? Post.TROFEUS : Post.MODELOS;
     return {t:T ? 'Post do troféu' : 'Criar post', c:`<div class="vitrine previa"><canvas id="postTela" class="${f.tamanho}" role="img"></canvas></div>
-      <div class="pilha"><p class="rot">Modelo: <span class="leve">${M[f.modelo][0]}</span></p><div class="abas fundos" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Modelo">${Object.entries(M).map(([k,o]) => `<button data-a="postModelo" data-v="${k}" aria-pressed="${f.modelo===k}" aria-label="${o[0]}"><img src="${Post.miniPronta(k,f.cor,T?.id) || minisAntes[(T?.id || '') + k] || VAZIA}" data-mini="${k}" alt="" width="72" height="72"></button>`).join('')}</div></div>
+      <div class="pilha"><p class="rot">Modelo: <span class="leve">${M[f.modelo][0]}</span></p><div class="abas fundos" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Modelo">${Object.entries(M).map(([k,o]) => `<button data-a="postModelo" data-v="${k}" aria-pressed="${f.modelo===k}" aria-label="${o[0]}"><img src="${Post.miniPronta(k,f.cor,T) || minisAntes[(T?.id || '') + k] || VAZIA}" data-mini="${k}" alt="" width="72" height="72"></button>`).join('')}</div></div>
       <div class="pilha"><p class="rot">Cor: <span class="leve">${f.cor ? Post.CORES[f.cor].nome : 'a do modelo'}</span></p><div class="abas tintas" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Cor">${[['',null],...Object.entries(Post.CORES)].map(([k,c]) => { const P = c || Post.CORES[M[f.modelo][1]]; return `<button data-a="postCor" data-v="${k}" aria-pressed="${(f.cor||'')===k}" aria-label="${c ? c.nome : 'A cor do modelo'}"><i style="background:linear-gradient(135deg,${P.fundo[0]} 50%,${P.detalhe} 50%)">${c ? '' : ic('desfaz')}</i></button>`; }).join('')}</div></div>
       <div class="seg" role="group" aria-label="Tamanho">${Object.entries(Post.TAMANHOS).map(([k,o]) => `<button data-a="postTamanho" data-v="${k}" aria-pressed="${f.tamanho===k}">${o[0]}<br><small>${o[1]}</small></button>`).join('')}</div>
       ${T ? `<div>${T.grupo ? chavePost(f,'verGrupo',`Mostrar o nome do grupo`) : ''}${T.pontos ? chavePost(f,'verPontos',`Mostrar ${contaTrofeu(T)}`) : ''}</div>
@@ -426,8 +427,8 @@ const folhas = {
       p:`${S.grupo ? bt('frasePublica','Mandar ao mural','vinho largo') : ''}${bt('frasePost',`${ic('envia')}Criar post`,`${S.grupo ? 'fino' : 'vinho'} largo`)}`};
   },
   trofeuVer(){
-    const d = S.desafio, f = fase();
-    return {t:'Troféu e regras', c:`<div class="vitrine"><div class="trofeu">${medalha(d.trofeu,170)}${d.trofeu.frase ? `<q>${esc(d.trofeu.frase)}</q>` : ''}<small>De quem terminar em 1º. No empate, todos ganham.</small></div></div>
+    const d = S.desafio, f = fase(), n = ativos().length, premios = () => n < 3 ? 'Para quem terminar em 1º.' : `Ouro para o 1º lugar${n < 4 ? ' e prata para o 2º.' : ', prata para o 2º e bronze para o 3º.'}`;
+    return {t:'Troféu e regras', c:`<div class="vitrine"><div class="trofeu">${medalha(d.trofeu,170)}${d.trofeu.frase ? `<q>${esc(d.trofeu.frase)}</q>` : ''}<small>${premios()} No empate, dividem o lugar.</small></div></div>
       <ul class="regras"><li><b>${d.meta}</b><span>${d.meta === 1 ? 'página' : 'páginas'} no dia ${d.meta === 1 ? 'vale' : 'valem'} 1 ponto. Ler mais não rende extra.</span></li><li><b>${d.freq}×</b><span>por semana, no máximo</span></li><li><b>${d.semanas}</b><span>${d.semanas === 1 ? 'semana' : 'semanas'}, até ${diaCurto(fimDe(d))}</span></li></ul>`, p:euAdmin() && f !== 'encerrado' ? bt('trofeu','Mudar troféu','fino largo','atual') : ''};
   },
   cuidar(){
@@ -443,7 +444,6 @@ const folhas = {
     const t = f.t, g = (campo,ops,cls,des) => `<div class="opcoes ${cls}">${Object.entries(ops).map(([k,o]) => `<button data-a="tset" data-v="${campo}:${k}" aria-pressed="${t[campo]===k}">${des(k,o)}${o[0]}</button>`).join('')}</div>`;
     return {t:'Troféu', c:`<div class="vitrine"><div class="trofeu" id="previa">${previa(t)}</div></div>
       <div class="pilha"><p class="rot">Medalha</p>${g('medalha',EMBLEMAS,'',(k,o) => `<svg viewBox="-46 -46 92 92" width="52" aria-hidden="true"><g>${o[1]('var(--vinho)','var(--folha)')}</g></svg>`)}</div>
-      <div class="pilha"><p class="rot">Metal</p>${g('metal',METAIS,'quatro',(k,o) => `<span class="cor" style="background:linear-gradient(135deg,${o[1]},${o[2]} 55%,${o[3]})"></span>`)}</div>
       <div class="pilha"><p class="rot">Fita</p>${g('fita',FITAS,'cinco',(k,o) => `<span class="cor" style="background:${o[1]}"></span>`)}</div>
       <div class="pilha"><label for="frase">Frase</label><textarea id="frase" data-i="frase" maxlength="90">${esc(t.frase)}</textarea><small>Até 90 letras. Se quiser uma pronta, em latim:</small><div class="pilha" style="gap:6px">${FRASES.map(([l,p]) => `<button class="chip" data-a="fraseUsa" data-v="${l}" aria-pressed="${t.frase===l}"><span>${l} <span style="opacity:.8">(${p})</span></span></button>`).join('')}</div></div>`, p:bt('salvarTrofeu','Salvar troféu','vinho largo')};
   },
@@ -478,14 +478,15 @@ const folhas = {
   nome(f){ return {t:f.grupo ? 'Nome do grupo' : 'Seu nome', c:`${campo('nNome',f.grupo ? 'Como o grupo se chama?' : 'Como o grupo vê você?','nome',f.nome,'maxlength="40"')}<p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarNome','Salvar','vinho largo')}; },
   confirma(f){ return {t:f.t, c:`<p>${f.texto}</p>`, p:`${bt('confirmado',f.botao,'vinho largo')}${bt('voltar','Cancelar','texto largo')}`}; },
   resultado(){
-    const v = S.trofeus.filter(t => t.desafioId === S.desafio.id), nomes = v.map(t => pessoa(t.quem).nome).sort((a,b) => a.localeCompare(b,'pt-BR')), eu = v.some(t => t.quem === EU), t = S.desafio.trofeu;
-    return {t:'Resultado', c:`<div class="vitrine"><div class="trofeu">${medalha(t,190)}${t.frase ? `<q>${esc(t.frase)}</q>` : ''}<h2>${v.length ? `${esc(lista(nomes))} ${v.length>1?'venceram':'venceu'}` : 'Ninguém pontuou'}</h2><small>${esc(S.desafio.nome)}${v.length>1?', empate em 1º: cada um leva o troféu':''}</small></div></div>
+    const todos = S.trofeus.filter(t => t.desafioId === S.desafio.id), v = todos.filter(t => lugarDe(t) === 1), quem = l => l.map(t => pessoa(t.quem).nome).sort((a,b) => a.localeCompare(b,'pt-BR')), nomes = quem(v), eu = todos.some(t => t.quem === EU), t = S.desafio.trofeu;
+    const abaixo = [2,3].map(n => todos.filter(t => lugarDe(t) === n)).filter(l => l.length);
+    return {t:'Resultado', c:`<div class="vitrine"><div class="trofeu">${medalha(t,190)}${t.frase ? `<q>${esc(t.frase)}</q>` : ''}<h2>${v.length ? `${esc(lista(nomes))} ${v.length>1?'venceram':'venceu'}` : 'Ninguém pontuou'}</h2><small>${esc(S.desafio.nome)}${v.length>1?', empate em 1º: cada um leva o troféu':''}</small>${abaixo.length ? `<div class="podio">${abaixo.map(l => `<div>${medalha(l[0].trofeu,72)}<b>${esc(lista(quem(l)))}</b><small>${lugarDe(l[0])}º lugar</small></div>`).join('')}</div>` : ''}</div></div>
       <ol>${ranking().map(linhaRanking).join('')}</ol>`, p:`${eu?bt('postTrofeu',`${ic('envia')}Compartilhar troféu`,'vinho largo',S.desafio.id)+bt('irFechar','Ver meus troféus','fino largo','perfil'):''}${euAdmin()?bt('novoDesafio',S.proximo?`Começar ${esc(S.proximo.nome)}`:'Preparar próximo desafio',eu?'fino largo':'vinho largo'):''}`};
   },
 };
 const fuso = () => { try{ return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'; }catch{ return 'America/Sao_Paulo'; } };
 const ajustesDesafio = (d,f) => `${passo('meta',d.meta,'páginas por dia',d.meta === 1 ? 'página por dia' : 'páginas por dia')}${passo('freq',d.freq,'dias por semana',d.freq === 1 ? 'vez por semana' : 'vezes por semana')}${passo('semanas',d.semanas,'semanas',d.semanas === 1 ? 'semana' : 'semanas')}${f.quando ? `<div class="seg" role="group" aria-label="Quando começa">${[['nesta','Nesta semana',(n => n ? `restam ${plural(n + 1,'dia','dias')}` : 'só hoje')(entre(S.hoje, somaDias(segunda(S.hoje),6)))],['proxima','Na segunda',diaCurto(somaDias(segunda(S.hoje),7))]].map(([v,t,q]) => `<button data-a="gQuando" data-v="${v}" aria-pressed="${f.quando===v}">${t}<br><small>${q}</small></button>`).join('')}</div>` : ''}`;
-const mandaDesafio = (g,d,id = null) => ({p_grupo:g, p_nome:d.nome.trim() || 'Desafio', p_meta:d.meta, p_freq:d.freq, p_semanas:d.semanas, p_medalha:d.trofeu.medalha, p_metal:d.trofeu.metal, p_fita:d.trofeu.fita, p_frase:d.trofeu.frase, p_desafio:id});
+const mandaDesafio = (g,d,id = null) => ({p_grupo:g, p_nome:d.nome.trim() || 'Desafio', p_meta:d.meta, p_freq:d.freq, p_semanas:d.semanas, p_medalha:d.trofeu.medalha, p_metal:'ouro', p_fita:d.trofeu.fita, p_frase:d.trofeu.frase, p_desafio:id});
 const previa = t => `${medalha(t,168)}<q>${esc(t.frase||'Sua frase aqui')}</q>`;
 function lendoComigo(b){ const k = chaveLivro(b), n = ativos().filter(p => p.id !== EU && p.livro && (chaveLivro(livro(p.livro)) === k || (b.google || b.google_id) && livro(p.livro).google === (b.google || b.google_id))).map(p => p.nome); return n.length ? `<p class="fraco">${esc(lista(n))} ${n.length>1?'estão lendo':'está lendo'} este agora.</p>` : ''; }
 const lerLista = f => (f.q||'').trim() ? resultados(f.q,'lerEscolhe') : `${S.estante.lendo.map(id => livroLinha(id,undefined,'lerEscolhe')).join('')}${S.estante.fila.length?`<p class="rot">Próximos na fila</p>${S.estante.fila.map(id => livroLinha(id,undefined,'lerEscolhe')).join('')}`:''}${S.estante.lendo.length + S.estante.fila.length ? '' : '<p class="fraco">Digite o nome do livro que você está lendo.</p>'}`;
@@ -520,14 +521,14 @@ async function montaPost(f){
   const vez = ++vezPost, botoes = v => { for (const b of document.querySelectorAll('#folha .fpe button')) b.disabled = v; }; postPronto = null; botoes(true);
   await Post.fontes(); const tela = $('#postTela'); if (vez !== vezPost || folhaAtual() !== f || !tela) return;
   const T = f.trofeu, b = T ? {titulo:T.nome} : livro(f.livro), {hoje,dias} = numerosPost(), extra = T ? (f.verPontos && T.pontos ? contaTrofeu(T) : '') : [f.verPaginas && hoje ? `${pgs(hoje)} hoje` : '', f.verStreak && dias ? `Day streak ${dias}` : ''].filter(Boolean).join(' · ');
-  tela.setAttribute('aria-label', T ? `Prévia do post: primeiro lugar em ${T.nome}${f.verGrupo && T.grupo ? `, ${T.grupo}` : ''}. ${T.frase}${extra ? ` ${extra}.` : ''}` : `Prévia do post: ${Post.corta(Post.limpa(f.frase)) || 'Estou lendo'}. ${b.titulo}${b.autor ? `, ${b.autor}` : ''}.${extra ? ` ${extra}.` : ''}`);
-  const desenho = {...(T ? {frase:T.frase, desafio:T.nome, grupo:f.verGrupo ? T.grupo : ''} : {frase:f.frase, titulo:b.titulo, autor:b.autor}), extra, modelo:f.modelo, cor:f.cor, tamanho:f.tamanho, data:diaCurto(S.hoje).toUpperCase() + ' ' + S.hoje.slice(0,4)};
+  tela.setAttribute('aria-label', T ? `Prévia do post: ${T.lugar}º lugar em ${T.nome}${f.verGrupo && T.grupo ? `, ${T.grupo}` : ''}. ${T.frase}${extra ? ` ${extra}.` : ''}` : `Prévia do post: ${Post.corta(Post.limpa(f.frase)) || 'Estou lendo'}. ${b.titulo}${b.autor ? `, ${b.autor}` : ''}.${extra ? ` ${extra}.` : ''}`);
+  const desenho = {...(T ? {lugar:T.lugar, frase:T.frase, desafio:T.nome, grupo:f.verGrupo ? T.grupo : ''} : {frase:f.frase, titulo:b.titulo, autor:b.autor}), extra, modelo:f.modelo, cor:f.cor, tamanho:f.tamanho, data:diaCurto(S.hoje).toUpperCase() + ' ' + S.hoje.slice(0,4)};
   if (!Post.desenha(tela, desenho)) return avisa('Este navegador não consegue montar a imagem');
   const faz = () => new Promise(ok => tela.toBlob(ok, 'image/png')); // navegador que não deixa exportar o bicho fica com a inicial
   let png; try{ png = await faz(); }catch{ Post.semBicho(); Post.desenha(tela, desenho); png = await faz(); } if (vez !== vezPost || !png) return;
   postPronto = new File([png], `${limpa(NOME)}-${T ? 'trofeu-' : ''}${limpa(b.titulo).replace(/[^a-z0-9]+/g,'-').slice(0,40).replace(/^-|-$/g,'') || 'post'}.png`, {type:'image/png'}); botoes(false);
   for (const i of document.querySelectorAll('#folha [data-mini]')){ // as amostras na cor nova, uma por vez, sem travar a tela
-    const k = i.dataset.mini; if (!Post.miniPronta(k, f.cor, T?.id)) await new Promise(ok => setTimeout(ok)); if (vez !== vezPost) return; i.src = minisAntes[(T?.id || '') + k] = Post.miniatura(k, f.cor, T?.id);
+    const k = i.dataset.mini; if (!Post.miniPronta(k, f.cor, T)) await new Promise(ok => setTimeout(ok)); if (vez !== vezPost) return; i.src = minisAntes[(T?.id || '') + k] = Post.miniatura(k, f.cor, T);
   }
 }
 async function abrePost(d){
@@ -538,7 +539,7 @@ async function abrePost(d){
 async function abreTrofeu(v){
   const t = S.trofeus.find(x => x.quem === EU && x.desafioId === v), g = Guarda.le('postTrofeu') || {}, em = folhaAtual(); if (!t) return;
   const [,x] = await Promise.all([Post.prepara({medalha:medalha(t.trofeu,10)}), Dados.meuTrofeu(v)]); if (folhaAtual() !== em || !S) return;
-  const T = {id:[v,t.trofeu.medalha,t.trofeu.metal,t.trofeu.fita].join('-'), nome:t.desafio, frase:t.trofeu.frase, grupo:x?.desafios?.grupos?.nome || (S.desafio?.id === v ? S.grupo.nome : ''), pontos:x?.desafios ? x.pontos : 0, semanas:x?.desafios?.semanas};
+  const T = {lugar:lugarDe(t), id:[v,t.trofeu.medalha,t.trofeu.metal,t.trofeu.fita].join('-'), nome:t.desafio, frase:t.trofeu.frase, grupo:x?.desafios?.grupos?.nome || (S.desafio?.id === v ? S.grupo.nome : ''), pontos:x?.desafios ? x.pontos : 0, semanas:x?.desafios?.semanas};
   abre('criarPost', {trofeu:T, modelo:Object.hasOwn(Post.TROFEUS, g.modelo ?? '') ? g.modelo : 'raios', cor:Object.hasOwn(Post.CORES, g.cor ?? '') ? g.cor : null, tamanho:Post.TAMANHOS[g.tamanho] ? g.tamanho : 'story', verGrupo:true, verPontos:true});
 }
 let esperaPost = 0;
@@ -788,7 +789,7 @@ const acoes = {
   salvarTrofeu(){
     const f = folhaAtual(); f.t.frase = f.t.frase.trim();
     if (f.alvo === 'novo'){ ui.pilha.pop(); folhaAtual().d.trofeu = f.t; pintaFolha(); return; }
-    const a = S.desafio.trofeu, manda = t => ({p_desafio:S.desafio.id, p_medalha:t.medalha, p_metal:t.metal, p_fita:t.fita, p_frase:t.frase});
+    const a = S.desafio.trofeu, manda = t => ({p_desafio:S.desafio.id, p_medalha:t.medalha, p_metal:'ouro', p_fita:t.fita, p_frase:t.frase});
     return pede('salvar_trofeu',manda(f.t),() => { ui.pilha.pop(); scrollTo(0,0); avisa('Troféu atualizado', () => pede('salvar_trofeu',manda(a))); });
   },
   trofeuVer: () => abre('trofeuVer'), cuidar: () => abre('cuidar'),

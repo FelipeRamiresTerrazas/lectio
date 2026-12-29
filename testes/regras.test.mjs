@@ -67,6 +67,21 @@ test('todos os empatados em primeiro ganham o troféu, e só eles', async () => 
   assert.equal(c.trofeus[0].trofeu.frase, 'Qui legit, vincit'); assert.equal(c.trofeus[0].dia, dia(6));
   await ver(a); assert.equal((await ver(a)).trofeus.length, 2); // abrir de novo não entrega outra vez
 });
+// Cada pessoa cumpre a meta em tantos dias quantos o número dela; devolve o lugar e o metal de quem levou medalha.
+const podio = async dias => {
+  const nomes = ['Ana', 'Beto', 'Caio', 'Duda', 'Enzo'].slice(0, dias.length), {ids, livros, ver} = await cena({semanas: 1}, nomes);
+  for (let i = 0; i < 5; i++){ await db.relogio(sp(dia(i))); for (const [k, n] of dias.entries()) if (i < n) await db.le(ids[k], livros[ids[k]], 10); }
+  await db.relogio(sp(dia(8))); const c = await ver(); assert.equal(c.desafio.trofeu.metal, 'ouro'); return Object.fromEntries(c.trofeus.map(t => [nomes[ids.indexOf(t.quem)], t.lugar + ' ' + t.trofeu.metal]).sort());
+};
+test('pódio: ouro, prata e bronze pelo lugar; empate divide e pula o seguinte; quem não pontua fica sem', async () => {
+  assert.deepEqual(await podio([4, 3, 1, 0]), {Ana: '1 ouro', Beto: '2 prata', Caio: '3 bronze'}); assert.deepEqual(await podio([4, 3, 3, 1, 0]), {Ana: '1 ouro', Beto: '2 prata', Caio: '2 prata'});
+  assert.deepEqual(await podio([2, 2, 1, 0]), {Ana: '1 ouro', Beto: '1 ouro', Caio: '3 bronze'}); assert.deepEqual(await podio([4, 2, 1]), {Ana: '1 ouro', Beto: '2 prata'}); assert.deepEqual(await podio([4, 2]), {Ana: '1 ouro'}); assert.deepEqual(await podio([0, 1, 0, 0]), {Beto: '1 ouro'});
+});
+test('troféu de antes do pódio continua com o metal escolhido', async () => {
+  const {ids: [a], livros, g, ver} = await cena({semanas: 1}, ['Ana', 'Beto', 'Caio']); await db.le(a, livros[a], 10); await db.relogio(sp(dia(8))); await ver();
+  await db.sql(`update public.trofeus set lugar = null where pessoa = $1`, [a]); await db.sql(`update public.desafios set metal = 'purpura' where grupo = $1`, [g]);
+  const c = await ver(); assert.equal(c.trofeus[0].trofeu.metal, 'purpura'); assert.equal(c.trofeus[0].lugar, 1); assert.equal(c.desafio.trofeu.metal, 'purpura');
+});
 test('se ninguém pontua, ninguém ganha troféu', async () => {
   const {ids: [a], livros, ver} = await cena({semanas: 1}, ['Ana', 'Beto']); await db.le(a, livros[a], 2);
   await db.relogio(sp(dia(9))); const c = await ver(); assert.equal(c.desafio.encerrado, true); assert.equal(c.trofeus.length, 0);
