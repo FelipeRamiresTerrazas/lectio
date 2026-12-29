@@ -338,7 +338,8 @@ const folhas = {
   criarPost(f){
     const b = livro(f.livro), {dias,hoje} = numerosPost(f);
     return {t:'Criar post', c:`<div class="vitrine previa"><canvas id="postTela" class="${f.tamanho}" role="img"></canvas></div>
-      <div class="abas fundos" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Fundo">${Object.entries(Post.FUNDOS).map(([k,o]) => `<button data-a="postFundo" data-v="${k}" aria-pressed="${f.fundo===k}" aria-label="${o[0]}"><img src="${miniFundo(k)}" alt="" width="66" height="66"></button>`).join('')}</div>
+      <div class="pilha"><p class="rot">Modelo: <span class="leve">${Post.MODELOS[f.modelo][0]}</span></p><div class="abas fundos" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Modelo">${Object.entries(Post.MODELOS).map(([k,o]) => `<button data-a="postModelo" data-v="${k}" aria-pressed="${f.modelo===k}" aria-label="${o[0]}"><img src="${Post.miniPronta(k,f.cor) || minisAntes[k] || VAZIA}" data-mini="${k}" alt="" width="72" height="72"></button>`).join('')}</div></div>
+      <div class="pilha"><p class="rot">Cor: <span class="leve">${f.cor ? Post.CORES[f.cor].nome : 'a do modelo'}</span></p><div class="abas tintas" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Cor">${[['',null],...Object.entries(Post.CORES)].map(([k,c]) => { const P = c || Post.CORES[Post.MODELOS[f.modelo][1]]; return `<button data-a="postCor" data-v="${k}" aria-pressed="${(f.cor||'')===k}" aria-label="${c ? c.nome : 'A cor do modelo'}"><i style="background:linear-gradient(135deg,${P.fundo[0]} 50%,${P.detalhe} 50%)">${c ? '' : ic('desfaz')}</i></button>`; }).join('')}</div></div>
       <div class="seg" role="group" aria-label="Tamanho">${Object.entries(Post.TAMANHOS).map(([k,o]) => `<button data-a="postTamanho" data-v="${k}" aria-pressed="${f.tamanho===k}">${o[0]}<br><small>${o[1]}</small></button>`).join('')}</div>
       <div class="pilha"><label for="postFrase">Frase do livro</label><textarea id="postFrase" data-i="postFrase" maxlength="${Math.max(Post.LIMITE, f.frase.length)}" placeholder="Escreva ou cole uma frase. Sem ela, o post mostra só o livro.">${esc(f.frase)}</textarea><small id="postConta" aria-live="polite">${contaPost(f)}</small></div>
       <div>${hoje ? `<button class="chave" role="switch" aria-checked="${f.verPaginas}" data-a="postVer" data-v="verPaginas"><span>Mostrar ${plural(hoje,'página','páginas')} de hoje</span></button>` : ''}${dias ? `<button class="chave" role="switch" aria-checked="${f.verStreak}" data-a="postVer" data-v="verStreak"><span>Mostrar Day streak ${dias}</span></button>` : ''}</div>
@@ -452,7 +453,7 @@ const folhaAtual = () => ui.pilha.at(-1);
 /* ---------- post para as redes ---------- */
 // A imagem fica pronta antes do toque em "Compartilhar": os navegadores só abrem o envio no instante do toque.
 let postPronto = null, vezPost = 0;
-const minis = {}, miniFundo = k => minis[k] ||= Post.miniatura(k);
+const minisAntes = {}, VAZIA = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 const podeEnviarImagem = () => { try{ return !!navigator.canShare?.({files:[new File([new Uint8Array(1)], 'lectio.png', {type:'image/png'})]}); }catch{ return false; } };
 // Páginas de hoje e Day streak, contando também a leitura que ainda está sendo preenchida.
 function numerosPost(f){ const d = diasDe(EU), hoje = S.leituras.reduce((n,l) => n + (l.quem === EU && l.dia === S.hoje && !l.anulada ? l.paginas : 0), 0) + (f.lidas||0); return {hoje, dias:d.n + (!d.hoje && f.lidas > 0 ? 1 : 0)}; }
@@ -462,11 +463,19 @@ async function montaPost(f){
   await Post.fontes(); const tela = $('#postTela'); if (vez !== vezPost || folhaAtual() !== f || !tela) return;
   const b = livro(f.livro), {hoje,dias} = numerosPost(f), extra = [f.verPaginas && hoje ? `${pgs(hoje)} hoje` : '', f.verStreak && dias ? `Day streak ${dias}` : ''].filter(Boolean).join(' · ');
   tela.setAttribute('aria-label', `Prévia do post: ${Post.corta(Post.limpa(f.frase)) || 'Estou lendo'}. ${b.titulo}${b.autor ? `, ${b.autor}` : ''}.${extra ? ` ${extra}.` : ''}`);
-  if (!Post.desenha(tela, {frase:f.frase, titulo:b.titulo, autor:b.autor, extra, fundo:f.fundo, tamanho:f.tamanho})) return avisa('Este navegador não consegue montar a imagem');
-  const png = await new Promise(ok => tela.toBlob(ok, 'image/png')); if (vez !== vezPost || !png) return;
+  const desenho = {frase:f.frase, titulo:b.titulo, autor:b.autor, extra, modelo:f.modelo, cor:f.cor, tamanho:f.tamanho, data:diaCurto(S.hoje).toUpperCase() + ' ' + S.hoje.slice(0,4)};
+  if (!Post.desenha(tela, desenho)) return avisa('Este navegador não consegue montar a imagem');
+  const faz = () => new Promise(ok => tela.toBlob(ok, 'image/png')); // navegador que não deixa exportar o bicho fica com a inicial
+  let png; try{ png = await faz(); }catch{ Post.semBicho(); Post.desenha(tela, desenho); png = await faz(); } if (vez !== vezPost || !png) return;
   postPronto = new File([png], `lectio-${limpa(b.titulo).replace(/[^a-z0-9]+/g,'-').slice(0,40).replace(/^-|-$/g,'') || 'post'}.png`, {type:'image/png'}); botoes(false);
+  for (const i of document.querySelectorAll('#folha [data-mini]')){ // as amostras na cor nova, uma por vez, sem travar a tela
+    const k = i.dataset.mini; if (!Post.miniPronta(k, f.cor)) await new Promise(ok => setTimeout(ok)); if (vez !== vezPost) return; i.src = minisAntes[k] = Post.miniatura(k, f.cor);
+  }
 }
-function abrePost(d){ const g = Guarda.le('post') || {}; abre('criarPost', {fundo:Post.FUNDOS[g.fundo] ? g.fundo : 'purpura', tamanho:Post.TAMANHOS[g.tamanho] ? g.tamanho : 'story', verPaginas:false, verStreak:false, ...d, frase:d.frase || ''}); }
+async function abrePost(d){
+  const g = Guarda.le('post') || {}, em = folhaAtual(), eu = pessoa(EU), bicho = temAvatar(bichoDe(EU)) ? bichoDe(EU) : null;
+  await Post.prepara({id:bicho && bicho + eu.cor, svg:bicho && desenhoAvatar(bicho), cor:eu.cor, letra:[...eu.nome][0].toUpperCase()}); if (folhaAtual() !== em || !S) return; // fechou enquanto carregava
+  abre('criarPost', {modelo:Object.hasOwn(Post.MODELOS, g.modelo ?? '') ? g.modelo : 'estante', cor:Object.hasOwn(Post.CORES, g.cor ?? '') ? g.cor : null, tamanho:Post.TAMANHOS[g.tamanho] ? g.tamanho : 'story', verPaginas:false, verStreak:false, ...d, frase:d.frase || ''}); }
 let esperaPost = 0;
 
 let tipoAntes = null;
@@ -476,11 +485,12 @@ function pintaFolha(){
   const rolagem = tipoAntes === f ? dlg.querySelector('.fcorpo')?.scrollTop || 0 : 0, g = tipoAntes === f && dlg.contains(document.activeElement) ? marcaFoco() : null;
   const {t,c,p} = folhas[f.tipo](f), nota = $('#aviso');
   document.body.append(nota); // fora do painel enquanto ele é redesenhado
+  const filas = tipoAntes === f ? [...dlg.querySelectorAll('.fcorpo .abas')].map(e => e.scrollLeft) : []; // quem rolou uma fila de escolhas continua onde estava
   dlg.innerHTML = `<div class="fcab">${ui.pilha.length>1?icone('voltar','volta','Voltar'):''}<h2 id="fTitulo" tabindex="-1">${t}</h2>${icone('fechar','fechar','Fechar')}</div><div class="fcorpo">${c}</div>${p?`<div class="fpe">${p}</div>`:''}`;
   dlg.removeAttribute('aria-label'); dlg.setAttribute('aria-labelledby','fTitulo');
   if (!dlg.open) dlg.showModal();
   if (nota.classList.contains('on')) dlg.append(nota);
-  dlg.querySelector('.fcorpo').scrollTop = rolagem;
+  dlg.querySelector('.fcorpo').scrollTop = rolagem; dlg.querySelectorAll('.fcorpo .abas').forEach((e,i) => { e.scrollLeft = filas[i] || 0; });
   if (g) volta(g); else $('#fTitulo').focus({preventScroll:true});
   tipoAntes = f; if (f.tipo === 'criarPost') montaPost(f);
 }
@@ -528,7 +538,7 @@ async function olhaConvite(codigo){
 async function meuLivro(b){ return b.id && b.meu ? b.id : Dados.rpc('salvar_livro', {p_titulo:b.titulo, p_autor:b.autor || '', p_google_id:b.google_id || b.google || null, p_capa_url:b.capa || null}); }
 const inteiro = v => /^\s*\d+\s*$/.test(String(v ?? '')) ? Number(v) : NaN;
 
-const guardaPost = () => { const f = folhaAtual(); Guarda.poe('post', {fundo:f.fundo, tamanho:f.tamanho}); pintaFolha(); };
+const guardaPost = () => { const f = folhaAtual(); Guarda.poe('post', {modelo:f.modelo, cor:f.cor, tamanho:f.tamanho}); pintaFolha(); };
 
 /* ---------- ações ---------- */
 const acoes = {
@@ -659,7 +669,7 @@ const acoes = {
   postDaLeitura(){ const f = folhaAtual(); abrePost({livro:f.livro, frase:f.frase ?? f.trecho, lidas:contaLer(f).lidas, origem:f}); },
   postPronto(){ const f = folhaAtual(); abrePost({livro:f.livro, frase:f.frase, origem:f}); },
   postDoMural(v){ const t = S.trechos.find(x => x.id === v); if (t?.quem === EU) abrePost({livro:t.livro, frase:t.trecho}); },
-  postFundo(v){ folhaAtual().fundo = v; guardaPost(); }, postTamanho(v){ folhaAtual().tamanho = v; guardaPost(); }, postVer(v){ const f = folhaAtual(); f[v] = !f[v]; pintaFolha(); },
+  postModelo(v){ folhaAtual().modelo = v; guardaPost(); }, postCor(v){ folhaAtual().cor = v || null; guardaPost(); }, postTamanho(v){ folhaAtual().tamanho = v; guardaPost(); }, postVer(v){ const f = folhaAtual(); f[v] = !f[v]; pintaFolha(); },
   postEnviar(){ // sem esperar nada antes do "share"
     if (!postPronto) return; const arquivo = postPronto;
     navigator.share({files:[arquivo]}).catch(e => { if (e.name === 'AbortError') return; console.error(e); avisa('Não deu para abrir o compartilhamento. Baixe a imagem e poste por lá.'); });

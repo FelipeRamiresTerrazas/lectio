@@ -63,6 +63,7 @@ const ICONES = {
   sol:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>',
   lua:'<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
   busca:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>', fechar:'<path d="m6 6 12 12M18 6 6 18"/>',
+  desfaz:'<path d="M5 12a7 7 0 1 1 2.2 5.1M5 6.5V12h5.5"/>',
   volta:'<path d="m14 6-6 6 6 6"/>', vai:'<path d="m10 6 6 6-6 6"/>', cima:'<path d="m6 14 6-6 6 6"/>', baixo:'<path d="m6 10 6 6 6-6"/>',
   foto:'<path d="M4 8h4l1.5-2.5h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.2"/>',
   envia:'<circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="m8.3 10.7 6.9-3.9M8.3 13.3l6.9 3.9"/>',
