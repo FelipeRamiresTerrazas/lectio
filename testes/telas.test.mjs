@@ -98,7 +98,7 @@ test('listas: mover, desfazer, fila, terminar o livro e acertar as páginas', as
 });
 
 test('catálogo fora do ar: avisa e deixa cadastrar à mão; nome com código não vira página', async () => {
-  const id = await db.pessoa('<img src=x onerror=alert(1)>'); srv.falta = 'cota'; const a = await aparelho(id, {caminho: '/#estante'}); await espera(() => a.d.querySelector('#busca')); a.escreve('#busca', 'dom casmurro'); await a.le('atingiu o limite'); assert.ok(a.el('manual')); srv.falta = null;
+  const id = await db.pessoa('<img src=x onerror=alert(1)>'); srv.falta = 'cota'; const a = await aparelho(id, {caminho: '/#estante'}); await espera(() => a.d.querySelector('#busca')); a.escreve('#busca', 'dom casmurro'); await a.le('buscas demais agora'); assert.ok(a.el('manual')); srv.falta = null;
   await a.toca('ir', 'perfil'); assert.equal(a.d.querySelectorAll('#tela img').length, 0); assert.equal(srv.buscas > 0, true); assert.deepEqual(a.erros, []);
 });
 

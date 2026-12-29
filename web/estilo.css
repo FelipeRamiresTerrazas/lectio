@@ -197,3 +197,7 @@ select{font:inherit;color:inherit}
 .google{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;padding:0 12px;border-radius:10px;background:#fff;border:1px solid #747775;color:#1f1f1f;font:500 14px/20px "Google Sans",Figtree,sans-serif}
 .google svg{flex:none}
 body.ocupado .entrada :is(.cheio,.google){opacity:.6}
+/* números soltos: na Marcellus o zero é um círculo perfeito e parece um botão; na Literata ele é oval */
+.passo input,.passo output,.lugar .pos,.lugar .pts{font-family:var(--l);font-variant-numeric:lining-nums}
+.passo input{font-size:42px;font-weight:500}.passo output{font-size:29px}.lugar .pos{font-size:27px}.lugar .pts{font-size:31px}
+.passo output small,.lugar .pts small{font-family:Figtree,sans-serif}

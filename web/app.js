@@ -231,23 +231,23 @@ function postHtml(p){
 }
 
 /* ---------- busca de livros ---------- */
-let catalogo = {q:'', livros:[], falta:null, indo:false}, esperaBusca = 0;
+let catalogo = {q:'', livros:[], falta:null, indo:false}, esperaBusca = 0, vezBusca = 0;
 function naEstante(q){
   const ps = limpa(q).split(/\s+/).filter(Boolean); if (!ps.length) return [];
   return Object.keys(S.meu).filter(id => { const t = limpa(livro(id).titulo+' '+livro(id).autor); return ps.every(x => t.includes(x)); }).slice(0,6);
 }
 function procura(q, mostra){ // espera a pessoa parar de digitar
-  clearTimeout(esperaBusca); q = q.trim();
+  clearTimeout(esperaBusca); q = q.trim(); const vez = ++vezBusca;
   if (q.length < 3 || q === catalogo.q){ catalogo.indo = false; return; }
   catalogo = {q:'', livros:[], falta:null, indo:true};
-  esperaBusca = setTimeout(async () => { const r = await Dados.busca(q); catalogo = {q, livros:r.livros || [], falta:r.falta, indo:false}; mostra(); }, 450);
+  esperaBusca = setTimeout(async () => { const r = await Dados.busca(q); if (vez !== vezBusca) return; /* já digitou outra coisa */ catalogo = {q, livros:r.livros || [], falta:r.falta, fonte:r.fonte, indo:false}; mostra(); }, 600);
 }
-const AVISOS = {rede:'Sem internet, a busca no catálogo não funciona.', chave:'A busca no catálogo ainda não foi ligada.', cota:'O catálogo atingiu o limite de buscas de hoje.', catalogo:'O catálogo não respondeu agora.'};
+const AVISOS = {rede:'Sem internet, a busca no catálogo não funciona.', chave:'A busca no catálogo ainda não foi ligada.', cota:'O catálogo está com buscas demais agora. Tente de novo daqui a pouco.', catalogo:'O catálogo não respondeu agora.'};
 function resultados(q, a){
   const meus = naEstante(q), tem = new Set(meus.map(id => chaveLivro(livro(id)))), fora = catalogo.q === q.trim() ? catalogo.livros.filter(b => !tem.has(chaveLivro(b))) : [];
   return `${meus.map(id => livroLinha(id, `<br><small>${pgs(paginasDe(id))}, em “${nomeLista(listaDe(id))}”</small>`, a)).join('')}
   ${fora.map(b => `<button class="livro" data-a="doCatalogo" data-v="${catalogo.livros.indexOf(b)}">${capa(b,72)}<span><h3>${esc(b.titulo)}</h3><small>${esc(b.autor || 'Autor não informado')}<br>${[b.paginas && pgs(b.paginas), b.editora, b.ano].filter(Boolean).map(esc).join(', ')}</small></span></button>`).join('')}
-  ${catalogo.indo ? '<p class="fraco" role="status">Buscando no catálogo…</p>' : q.trim().length < 3 ? '<p class="fraco">Digite pelo menos 3 letras.</p>' : `<div class="bloco"><p>${catalogo.falta ? AVISOS[catalogo.falta] || AVISOS.catalogo : fora.length || meus.length ? 'Não é nenhum destes?' : `Nada com “${esc(q)}”.`}</p><div>${bt('manual','Cadastrar à mão','fino')}</div></div>`}`;
+  ${catalogo.indo ? '<p class="fraco" role="status">Buscando no catálogo…</p>' : q.trim().length < 3 ? '<p class="fraco">Digite pelo menos 3 letras.</p>' : `<div class="bloco"><p>${catalogo.falta ? AVISOS[catalogo.falta] || AVISOS.catalogo : fora.length || meus.length ? 'Não é nenhum destes?' : `Não achei “${esc(q)}”. Confira se as palavras estão inteiras, ou cadastre à mão: bastam o título e as páginas.`}</p><div>${bt('manual','Cadastrar à mão','fino')}</div></div>${fora.length && catalogo.fonte === 'openlibrary' ? '<p class="fraco">Catálogo: <a href="https://openlibrary.org" target="_blank" rel="noopener" style="color:inherit">Open Library</a></p>' : ''}`}`;
 }
 function estanteMiolo(){
   if (ui.busca.trim()) return resultados(ui.busca,'livro');
@@ -268,7 +268,7 @@ const folhas = {
       <div class="pilha"><div class="passo">${icone('lerMenos','menos','Uma página a menos')}<input type="number" id="valorLer" data-i="valorLer" inputmode="numeric" min="0" max="${total}" value="${f.modo==='qtd'?c.lidas:c.ate}" aria-label="${f.modo==='qtd'?'Páginas que li':'Página em que parei'}">${icone('lerMais','mais','Uma página a mais')}</div>
       <div class="chips" style="justify-content:center">${[5,10,20].map(n => `<button class="chip" data-a="lerSoma" data-v="${n}">+${n}</button>`).join('')}<button class="chip" data-a="lerFim">Terminei o livro</button></div></div>
       <div id="contaLer" class="bloco" aria-live="polite">${contaHtml(f)}</div>
-      <div class="pilha">${f.foto ? `<div class="linhaflex"><img src="${f.foto}" alt="Foto escolhida" style="width:72px;border-radius:8px">${bt('tirarFoto','Remover foto','texto')}</div>` : `<label class="bt fino largo" for="foto" style="display:flex">${ic('foto')}Juntar uma foto (opcional)</label><input type="file" id="foto" accept="image/*" style="position:absolute;opacity:0;width:1px;height:1px">`}</div>
+      <div class="pilha">${f.foto ? `<div class="linhaflex"><img src="${f.foto}" alt="Foto escolhida" style="width:72px;border-radius:8px">${bt('tirarFoto','Remover foto','texto')}</div>` : `<label class="bt fino largo" for="foto" style="display:flex">${ic('foto')}Adicionar uma foto (opcional)</label><input type="file" id="foto" accept="image/*" style="position:absolute;opacity:0;width:1px;height:1px">`}</div>
       ${S.grupo ? `<div class="pilha"><label for="trechoLer">Um trecho para o mural (opcional)</label><textarea id="trechoLer" data-i="campo" data-c="trecho" maxlength="600">${esc(f.trecho||'')}</textarea></div>` : ''}`,
       p: bt('salvarLer','Salvar leitura','vinho largo','',c.lidas>0?'':'disabled')};
   },

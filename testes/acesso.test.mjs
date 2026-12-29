@@ -102,3 +102,10 @@ test('o nome da conta do Google vira o nome no app', async () => {
   const [p] = await db.sql(`select nome from public.perfis where id = $1`, [ana]); assert.equal(p.nome, 'Ana');
   const id = randomUUID(); await db.sql(`insert into auth.users (id, email) values ($1, 'ze@exemplo.com')`, [id]); assert.equal((await db.sql('select nome from public.perfis where id = $1', [id]))[0].nome, 'ze');
 });
+
+test('capa só de catálogo conhecido, e o mesmo código não duplica o livro', async () => {
+  const id = await db.pessoa('Capista'), salva = (t, g, c) => db.rpc(id, 'salvar_livro', {p_titulo: t, p_autor: 'A', p_google_id: g, p_capa_url: c}), capa = async l => (await db.sql('select capa_url from public.livros where id = $1', [l]))[0].capa_url;
+  const ol = await salva('Torto arado', 'ol:OL1M', 'https://covers.openlibrary.org/b/id/12369648-M.jpg'); assert.equal(await capa(ol), 'https://covers.openlibrary.org/b/id/12369648-M.jpg');
+  assert.equal(await salva('Torto arado', 'ol:OL1M', null), ol); assert.notEqual(await salva('Torto arado', 'OL1M', null), ol);
+  for (const c of ['https://outro.com/a.jpg', 'https://covers.openlibrary.org.outro.com/a.jpg', 'http://covers.openlibrary.org/a.jpg']) assert.equal(await capa(await salva('X', null, c)), null);
+});
