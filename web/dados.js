@@ -190,6 +190,11 @@ const Dados = (() => {
       return error ? {livros: [], falta: navigator.onLine === false ? 'rede' : 'catalogo'} : data;
     },
     async apagaFoto(c){ await sb.storage.from('fotos').remove([c]).catch(() => {}); },
+    // Grupo e pontos de um troféu meu, só na hora de criar o post dele. Sem resposta, o post sai sem eles.
+    async meuTrofeu(desafio){
+      const le = async () => { try{ return (await sb.from('trofeus').select('pontos,desafios(semanas,grupos(nome))').eq('desafio', desafio).eq('pessoa', sessao.user.id).maybeSingle()).data; }catch{ return null; } };
+      return Promise.race([le(), new Promise(ok => setTimeout(ok, 4000, null))]);
+    },
     foto: c => fotos[c]?.vale > Date.now() ? fotos[c].url : null,
     // Links de foto valem 1 hora e só saem para quem pode ver a leitura.
     async abreFotos(caminhos){

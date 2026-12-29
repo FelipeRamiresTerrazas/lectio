@@ -78,6 +78,10 @@ export async function sobe(db, porta = 0){
         return manda(200, {});
       }
       if (parte === 'rest'){
+        if (resto === 'trofeus' && u.searchParams.get('select') === 'pontos,desafios(semanas,grupos(nome))'){ // a única leitura direta do app; como o PostgREST, com as regras de leitura da pessoa
+          const [d, p] = ['desafio', 'pessoa'].map(k => u.searchParams.get(k)?.replace(/^eq\./, '')); if (est.semTrofeu) return manda(500, {message: 'fora'});
+          return manda(200, await db.como(eu, `select t.pontos, (select jsonb_build_object('semanas', d.semanas, 'grupos', (select jsonb_build_object('nome', g.nome) from public.grupos g where g.id = d.grupo)) from public.desafios d where d.id = t.desafio) as desafios from public.trofeus t where t.desafio = $1 and t.pessoa = $2`, [d, p]));
+        }
         const fn = /^rpc\/([a-z_]+)$/.exec(resto)?.[1]; if (!fn) return manda(404, {code: 'PGRST125', message: 'só funções'});
         const a = JSON.parse(corpo.toString() || '{}'), ks = Object.keys(a).filter(k => /^p_[a-z_]+$/.test(k));
         const r = await db.como(eu, `select to_jsonb(public.${fn}(${ks.map((k, i) => `${k} => $${i + 1}`).join(', ')})) as v`, ks.map(k => a[k]), eu ? 'authenticated' : 'anon');

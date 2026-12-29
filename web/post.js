@@ -200,24 +200,88 @@ const Post = (() => {
     }, {sobe:s => s ? 0 : 22})],
   };
 
+  /* ---------- modelos do troféu ---------- */
+  // A medalha é a da pessoa, com a sombra e um brilho atrás para aparecer em qualquer cor. "alt" é a altura dela; a largura vem do desenho (200 × 240).
+  let premio = null;
+  const brilho = (x, a, b, r, c) => { const g = x.createRadialGradient(a, b, r * .2, a, b, r); g.addColorStop(0, c + '66'); g.addColorStop(1, c + '00'); bola(x, a, b, r, g); };
+  function poeMedalha(x, a, y, alt){
+    const l = alt * 200 / 240; if (premio) return sombra(x, () => x.drawImage(premio, a - l / 2, y, l, alt));
+    sombra(x, () => bola(x, a, y + alt * .63, alt * .33, '#e0a526')); bola(x, a, y + alt * .63, alt * .28, '#f6cf5e'); x.fillStyle = '#6d4508'; x.font = GRO(alt * .3); x.textAlign = 'center'; x.fillText('1º', a, y + alt * .74); // navegador que não abriu o desenho
+  }
+  // Chamada, frase do troféu, desafio, grupo e pontos, um embaixo do outro.
+  function conquista(x, d, q, {alt, chamada = '1º lugar', fonte = MAR, max = 118, frase = 58, traco = true}){
+    const cr = creditos(x, {titulo:d.desafio, autor:d.grupo, extra:d.extra}, {...q, traco}), a = q.meio ? q.x0 + q.larg / 2 : q.x0;
+    let t = max; x.font = fonte(t); while (x.measureText(chamada).width > q.larg) x.font = fonte(t -= 4);
+    const topo = t * 1.12, c = d.frase ? cabe(x, `“${d.frase}”`, ITA, q.larg, Math.max(90, alt - topo - cr.alto - 14), frase, 30, 1.32, q.meio) : null, meio = c ? c.linhas.length * c.t * 1.32 + 14 : 0;
+    return {alto:topo + meio + cr.alto, pinta(y){
+      x.textAlign = q.meio ? 'center' : 'left'; x.font = fonte(t); x.fillStyle = q.detalhe; x.fillText(chamada, a, y + t * .84);
+      if (c){ x.font = ITA(c.t); x.fillStyle = q.tinta; c.linhas.forEach((l, i) => x.fillText(l, a, y + topo + i * c.t * 1.32 + c.t)); }
+      cr.pinta(y + topo + meio);
+    }};
+  }
+  // Medalha em cima e texto embaixo, no meio. O desenho recebe o centro e o raio da medalha.
+  const centralT = (desenho, op = {}) => (x, w, h, P, d, cima, baixo) => {
+    const s = h > 1500, m = op.margem || 110, base = h - baixo - (op.sobe?.(s) || 0), topo = cima + (op.desce?.(s) || 0), sobra = base - 88 - topo, K = op.papel ? {tinta:P.escuro, detalhe:P.forte} : {tinta:P.tinta, detalhe:P.detalhe};
+    const c = conquista(x, d, {x0:m, larg:w - 2 * m, meio:true, ...K}, {alt:sobra * (s ? .5 : .56), max:s ? 118 : 92, frase:s ? 58 : 46, ...op.texto}), ar = s ? 34 : 14, med = Math.min(op.medalha || 760, sobra - c.alto - ar), y = topo + (sobra - med - ar - c.alto) / 2;
+    x.save(); desenho(x, w, h, P, w / 2, y + med * .63, med * .333, base); x.restore(); poeMedalha(x, w / 2, y, med); c.pinta(y + med + ar); marca(x, w / 2, base, op.papel ? P.escuro : P.tinta);
+  };
+  const confete = (x, w, h, P, livre) => { const r = sorte(31), c = [...P.vivas, P.papel]; for (let i = 0; i < 190; i++){ const a = r() * w, b = r() * h, t = 9 + r() * 15, g = r() * tau; if (!livre(a, b)) continue; x.save(); x.translate(a, b); x.rotate(g); x.fillStyle = x.strokeStyle = c[i % 5]; x.lineWidth = 7; x.lineCap = 'round'; if (i % 3 === 0) x.fillRect(-t, -t * .4, t * 2, t * .8); else if (i % 3 === 1) bola(x, 0, 0, t * .7, c[i % 5]); else { x.beginPath(); x.moveTo(-t * 1.3, 0); x.quadraticCurveTo(-t * .6, -t, 0, 0); x.quadraticCurveTo(t * .6, t, t * 1.3, 0); x.stroke(); } x.restore(); } };
+
+  const TROFEUS = {
+    raios: ['Raios', 'magenta', centralT((x, w, h, P, a, b, r) => {
+      cheio(x, w, h, desce(x, h, P.fundo)); const g = x.createRadialGradient(a, b, r, a, b, h * .62), c = segura(P.tons[0], P, 6); g.addColorStop(0, claraP(P) ? P.tons[0] : mist(P.fundo[0], P.vivas[0], .3)); g.addColorStop(.42, c); g.addColorStop(1, P.fundo[2]);
+      x.fillStyle = g; for (let i = 0; i < 18; i++){ const t = i * tau / 18; x.beginPath(); x.moveTo(a, b); x.arc(a, b, h, t, t + tau / 36); x.fill(); } brilho(x, a, b, r * 1.75, P.vivas[1]);
+    })],
+    podio: ['Pódio', 'purpura', (x, w, h, P, d, cima, baixo) => {
+      const s = h > 1500, base = h - baixo, m = 110, chao = base - (s ? 210 : 168), q = {x0:m, larg:w - 2 * m, meio:true, tinta:P.tinta, detalhe:P.detalhe}; cheio(x, w, h, desce(x, h, P.fundo));
+      const c = conquista(x, d, q, {alt:(chao - cima) * .52, chamada:'Venci o desafio', max:s ? 104 : 80, frase:s ? 56 : 42}), livre = chao - cima - c.alto, med = Math.min(s ? 700 : 460, livre - 26), y = cima + (livre - med) * (s ? .35 : .2), cor = segura(P.tons[0], P, 5.4), lado = segura(P.tons[1], P, 5.4), l = 330;
+      brilho(x, w / 2, chao - med * .37, med * .62, P.vivas[1]);
+      for (const [a, dy, n] of [[w / 2 - l, 78, '2'], [w / 2 + l, 112, '3']]){ forma(x, lado, () => caixa(x, a - l / 2 - 1, chao + dy, l + 2, h, [18, 18, 0, 0])); x.fillStyle = mist(lado, P.tinta, .55); x.font = GRO(76); x.textAlign = 'center'; if (s) x.fillText(n, a, chao + dy + 96); }
+      forma(x, cor, () => caixa(x, w / 2 - l / 2, chao, l, h, [18, 18, 0, 0])); x.fillStyle = P.detalhe; x.fillRect(w / 2 - l / 2 + 18, chao + 14, l - 36, 6);
+      x.fillStyle = P.tinta; x.font = GRO(s ? 104 : 84); x.textAlign = 'center'; x.fillText('1', w / 2, chao + (s ? 124 : 102));
+      c.pinta(y); poeMedalha(x, w / 2, chao - med * .965, med); marca(x, w / 2, base, P.tinta);
+    }],
+    confete: ['Confete', 'noite', centralT((x, w, h, P, a, b, r, base) => {
+      cheio(x, w, h, desce(x, h, P.fundo)); brilho(x, a, b, r * 1.9, P.vivas[0]); const y1 = b + r + 6; confete(x, w, h, P, (p, q) => q < y1 ? Math.hypot(p - a, q - b) > r * 1.12 && !(Math.abs(p - a) < r * .8 && q < b) : (p < 76 || p > w - 76) || q > base + 44);
+    })],
+    diploma: ['Diploma', 'porcelana', (x, w, h, P, d, cima, baixo) => {
+      const s = h > 1500, base = h - baixo, a = s ? 84 : 72, y0 = cima - (s ? 40 : 34), y1 = base - 84, l = w - 2 * a, cc = P.forte; cheio(x, w, h, desce(x, h, P.fundo)); x.strokeStyle = mist(P.fundo[1], P.tinta, .1); x.lineWidth = 3; x.beginPath(); for (let i = -h; i < w; i += 54) x.moveTo(i, 0), x.lineTo(i + h, h); x.stroke();
+      sombra(x, () => forma(x, P.papel, () => caixa(x, a, y0, l, y1 - y0, 14))); x.strokeStyle = cc; x.lineWidth = 6; x.strokeRect(a + 26, y0 + 26, l - 52, y1 - y0 - 52); x.lineWidth = 2; x.strokeRect(a + 40, y0 + 40, l - 80, y1 - y0 - 80);
+      for (const p of [a + 33, a + l - 33]) for (const q of [y0 + 33, y1 - 33]){ bola(x, p, q, 24, P.papel); forma(x, cc, () => { x.moveTo(p, q - 17); x.lineTo(p + 17, q); x.lineTo(p, q + 17); x.lineTo(p - 17, q); }); }
+      const topo = y0 + (s ? 96 : 66), sobra = y1 - (s ? 90 : 64) - topo, c = conquista(x, d, {x0:a + 86, larg:l - 172, meio:true, tinta:P.escuro, detalhe:cc}, {alt:sobra * .56, max:s ? 110 : 80, frase:s ? 54 : 40}), ar = s ? 40 : 14, med = Math.min(640, sobra - c.alto - ar), y = topo + (sobra - med - ar - c.alto) / 2;
+      c.pinta(y); poeMedalha(x, w / 2, y + c.alto + ar, med); marca(x, w / 2, base, P.tinta);
+    }],
+    manchete: ['Manchete', 'sol', (x, w, h, P, d, cima, baixo) => {
+      const s = h > 1500, base = h - baixo, m = 88, fim = base - 84, q = {x0:m, larg:w - 2 * m, tinta:P.tinta, detalhe:P.detalhe}; cheio(x, w, h, P.fundo[0]);
+      const c = conquista(x, d, q, {alt:(fim - cima) * (s ? .56 : .6), chamada:'Venci!', fonte:GRO, max:s ? 300 : 210, frase:s ? 62 : 46, traco:false}), med = Math.min(s ? 700 : 560, fim - cima - c.alto - (s ? 40 : 4)), y = fim - c.alto, a = w - m - med * .42;
+      const cy = y - (s ? 40 : 4) - med + med * .63; bola(x, a, cy, med * .47, segura(P.vivas[0], P, 3.2)); x.fillStyle = P.detalhe; for (let i = 0; i < 5; i++) x.fillRect(0, cy - med * .1 + i * med * .055, a - med * .55, med * .02);
+      poeMedalha(x, a, cy - med * .63, med); c.pinta(y); marca(x, m, base, P.tinta, -1);
+    }],
+    louros: ['Folhas', 'jardim', centralT((x, w, h, P, a, b, r) => {
+      cheio(x, w, h, desce(x, h, P.fundo)); brilho(x, a, b, r * 1.8, P.vivas[2]); const v = mist(P.fundo[2], P.escuro, .5), A = [P.vivas[1], mist(P.vivas[1], P.fundo[1], .45), mist(P.vivas[1], P.fundo[1], .25)], k = r * 1.38;
+      for (const l of [-1, 1]) for (let i = 0; i < 8; i++){ const t = (42 + i * 16) * Math.PI / 180, p = a + l * k * Math.sin(t), q = b + k * Math.cos(t), g = l > 0 ? -t + Math.PI / 2 : t - Math.PI / 2; for (const e of [-.55, .55]) folha(x, p, q, r * (.62 - i * .022), g + e, A[(i + (e > 0)) % 3], v); }
+    }, {medalha:640})],
+  };
+
   /* ---------- montagem ---------- */
   let bicho = {cor:'#ffd93b', letra:'L', img:null};
-  // d: {frase, titulo, autor, extra, data, modelo, cor, tamanho}; sem cor, vale a do modelo
+  // d: {frase, titulo, autor, extra, data, modelo, cor, tamanho}; sem cor, vale a do modelo. Com "desafio", é o post do troféu: {frase, desafio, grupo, extra, …}
   function desenha(tela, d, escala = 1){
-    const [, , w, h, cima, baixo] = TAMANHOS[d.tamanho], M = MODELOS[d.modelo], P = CORES[d.cor] || CORES[M[1]]; tela.width = w * escala; tela.height = h * escala;
+    const [, , w, h, cima, baixo] = TAMANHOS[d.tamanho], M = (d.desafio ? TROFEUS : MODELOS)[d.modelo], P = CORES[d.cor] || CORES[M[1]]; tela.width = w * escala; tela.height = h * escala;
     const x = tela.getContext('2d'); if (!x) return false;
     esc = escala; x.scale(escala, escala); x.textBaseline = 'alphabetic'; M[2](x, w, h, P, {...d, frase:corta(limpa(d.frase))}, cima, baixo); return true;
   }
   const minis = {};
   // Amostra pequena do modelo já na cor escolhida, para a fila de escolha.
-  const chaveMini = (modelo, c) => [modelo, c || MODELOS[modelo][1], modelo === 'avatar' ? bicho.id : ''].join(), miniPronta = (modelo, c) => minis[chaveMini(modelo, c)] || '';
-  function miniatura(modelo, c){ const k = chaveMini(modelo, c); if (minis[k]) return minis[k]; const t = document.createElement('canvas'); return desenha(t, {frase:'Uma frase do livro', titulo:'', autor:'', tamanho:'quadrado', modelo, cor:c}, 144 / 1080) ? minis[k] = t.toDataURL('image/png') : ''; }
+  const chaveMini = (modelo, c, t) => [modelo, c || (t ? TROFEUS : MODELOS)[modelo][1], t || (modelo === 'avatar' ? bicho.id : '')].join(), miniPronta = (modelo, c, t) => minis[chaveMini(modelo, c, t)] || '';
+  function miniatura(modelo, c, t0){ const k = chaveMini(modelo, c, t0); if (minis[k]) return minis[k]; const t = document.createElement('canvas'); return desenha(t, {...(t0 ? {frase:'', desafio:' '} : {frase:'Uma frase do livro'}), titulo:'', autor:'', tamanho:'quadrado', modelo, cor:c}, 144 / 1080) ? minis[k] = t.toDataURL('image/png') : ''; }
   const fontes = () => Promise.all([LIT(40), ITA(40), FIG(500, 32), FIG(600, 32), FIG(700, 36), GRO(60), MAR(46)].map(f => document.fonts?.load(f, 'Aã“”'))).catch(() => {});
   // Letras e avatar carregados antes de desenhar. "svg" é o bicho da pessoa; sem ele, vai a inicial dela.
-  async function prepara({svg, cor, letra, id}){
-    bicho = {cor, letra, id:id || letra + cor, img:null};
-    if (svg) await new Promise(ok => { const i = new Image(), f = () => ok(); i.onload = () => { bicho.img = i; ok(); }; i.onerror = f; setTimeout(f, 2000); i.src = 'data:image/svg+xml,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="540" height="540" ')); });
+  const imagem = (svg, medida) => new Promise(ok => { const i = new Image(), f = () => ok(null); i.onload = () => ok(i); i.onerror = f; setTimeout(f, 2000); i.src = 'data:image/svg+xml,' + encodeURIComponent(svg.replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" ${medida} `)); });
+  async function prepara({svg, cor, letra, id, medalha}){
+    if (medalha) premio = await imagem(medalha.replace(/ width="\d+"/, ''), 'width="1000" height="1200"');
+    else { bicho = {cor, letra, id:id || letra + cor, img:null}; const b = bicho; if (svg) b.img = await imagem(svg, 'width="540" height="540"'); }
     await Promise.race([fontes(), new Promise(ok => setTimeout(ok, 2500))]);
   }
-  return {TAMANHOS, MODELOS, CORES, LIMITE, desenha, miniatura, miniPronta, semBicho(){ bicho.img = null; }, fontes, prepara, limpa, corta, contraste, usaBicho: b => bicho = b};
+  return {TAMANHOS, MODELOS, TROFEUS, CORES, LIMITE, desenha, miniatura, miniPronta, semBicho(){ bicho.img = null; premio = null; }, fontes, prepara, limpa, corta, contraste, usaBicho: b => bicho = b, usaPremio: p => premio = p};
 })();
