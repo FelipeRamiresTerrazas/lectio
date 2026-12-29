@@ -170,13 +170,13 @@ const Dados = (() => {
       const {error} = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: RAIZ, queryParams: {prompt: 'select_account'}}});
       if (error) throw traduzConta(error);
     },
-    async sai(){ gravaFila([]); await Avisos.desliga().catch(() => {}); await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite', 'conviteOk', 'acesso']) Guarda.poe(k, null); sessao = null; },
+    async sai(){ gravaFila([]); await Avisos.desliga().catch(() => {}); await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite', 'conviteOk', 'acesso', 'semCapa']) Guarda.poe(k, null); sessao = null; },
     // Sem volta: apaga no servidor e só então limpa o aparelho. As fotos saem primeiro; se algo falhar, a conta continua.
     async excluiConta(){
       const {data, error} = await sb.functions.invoke('excluir-conta', {body: {confirmo: 'EXCLUIR'}}).catch(e => ({error: e}));
       if (error || !data?.ok) throw Object.assign(new Error('Não deu para excluir agora. Sua conta continua aqui. Tente de novo daqui a pouco.'), {tipo: 'regra'});
       gravaFila([]); await (await Avisos.inscricao().catch(() => null))?.unsubscribe().catch(() => {}); Avisos.ligados = false;
-      await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite', 'conviteOk', 'conta', 'avisos', 'visto', 'acesso']) Guarda.poe(k, null); sessao = null;
+      await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite', 'conviteOk', 'conta', 'avisos', 'visto', 'acesso', 'semCapa']) Guarda.poe(k, null); sessao = null;
     },
     avisaDenuncia(){ if (window.LECTIO.notificacoes) sb.functions.invoke('avisar', {body: {denuncia: true}}).catch(() => {}); },
     poeNaFila(x){ return gravaFila([...minhaFila(), {...x, eu: sessao.user.id}]); },
@@ -194,6 +194,7 @@ const Dados = (() => {
       const {data, error} = await sb.functions.invoke('buscar-livros', {body: {q}});
       return error ? {livros: [], falta: navigator.onLine === false ? 'rede' : 'catalogo'} : data;
     },
+    async capas(){ const {data, error} = await sb.functions.invoke('buscar-livros', {body: {capas: true}}).catch(e => ({error: e})); return error || !data?.capas ? null : data; },
     async apagaFoto(c){ await sb.storage.from('fotos').remove([c]).catch(() => {}); },
     // Grupo e pontos de um troféu meu, só na hora de criar o post dele. Sem resposta, o post sai sem eles.
     async meuTrofeu(desafio){

@@ -636,6 +636,23 @@ function avisa(txt, volta){
 const erroNaFolha = m => { const e = $('#erroF') || $('#erroE'); if (e) e.textContent = m; else avisa(m); };
 
 /* ---------- ir ao servidor ---------- */
+// Capa de verdade para os livros do Goodreads, sem a pessoa pedir nada: quatro por vez, com pausa, e no máximo 60 livros por abertura do app.
+// Só as capas mudam na tela; quem está no meio de uma leitura ou digitando não perde nada.
+let vendoCapas = false;
+async function buscaCapas(){
+  const sem = () => S?.livros ? Object.values(S.livros).filter(b => b.meu && !b.capa && b.google?.startsWith('goodreads:')).length : 0;
+  if (vendoCapas || !sem() || Guarda.le('semCapa') === sem()) return; vendoCapas = true;
+  try{
+    for (let vez = 0; vez < 15 && estado === 'dentro'; vez++){
+      const eu = EU, r = await Dados.capas(); if (!r || eu !== EU || !S) return;
+      const p = Guarda.le('painel'); let mudou = false;
+      for (const [id, url] of Object.entries(r.capas)){ if (S.livros[id]) S.livros[id].capa = url; const b = p?.livros?.find(b => b.id === id); if (b) b.capa = url, mudou = true; }
+      if (mudou){ Guarda.poe('painel', p); if (estado === 'dentro' && !ui.pilha.length && !document.activeElement?.matches('input,textarea') && !ocupado) pinta(); }
+      if (!r.faltam) return void Guarda.poe('semCapa', sem()); // os que sobraram já foram procurados
+      if (r.falta) return; await new Promise(ok => setTimeout(ok, window.LECTIO.pausaCapas ?? 4000));
+    }
+  } finally { vendoCapas = false; }
+}
 async function recarrega(grupo){
   const j = await Dados.rpc('carregar', {p_grupo:grupo || Guarda.le('grupo')});
   semRede = false; usa(j); Guarda.poe('painel', j); Guarda.poe('grupo', j.grupo?.id || null); return j;
@@ -776,7 +793,7 @@ const acoes = {
   trazer(){
     const f = folhaAtual(), livros = [];
     for (const b of f.r.novos){
-      const x = {id:b.id, titulo:b.titulo, autor:b.autor, lista:b.lista, paginas:b.paginas, pagina:0, quando:b.quando};
+      const x = {id:b.id, titulo:b.titulo, autor:b.autor, lista:b.lista, paginas:b.paginas, pagina:0, quando:b.quando, ...(b.isbn && {isbn:b.isbn})};
       if (b.lista === 'lendo'){
         const tot = String(f['t'+b.id] ?? '').trim(), pag = String(f['p'+b.id] ?? '').trim(); if (!b.paginas && tot) x.paginas = inteiro(tot); if (pag) x.pagina = inteiro(pag);
         if (x.paginas === null) Object.assign(x, {lista:'quero', pagina:0});
@@ -787,7 +804,7 @@ const acoes = {
     }
     return faz(async () => {
       let n = 0; for (let i = 0; i < livros.length; i += Goodreads.LOTE) n += await Dados.rpc('importar_livros',{p_livros:livros.slice(i, i + Goodreads.LOTE)}); // repetir depois de uma falha não duplica
-      await recarrega(); ui.busca = ''; ui.lista = livros.some(b => b.lista === 'lendo') ? 'lendo' : livros.some(b => b.lista === 'terminei') ? 'terminei' : 'quero'; fecha(); tudo(); ir('estante'); avisa(n === 1 ? '1 livro entrou na sua estante' : `${n.toLocaleString('pt-BR')} livros entraram na sua estante`);
+      await recarrega(); ui.busca = ''; ui.lista = livros.some(b => b.lista === 'lendo') ? 'lendo' : livros.some(b => b.lista === 'terminei') ? 'terminei' : 'quero'; fecha(); tudo(); ir('estante'); Guarda.poe('semCapa', null); buscaCapas(); avisa(n === 1 ? '1 livro entrou na sua estante' : `${n.toLocaleString('pt-BR')} livros entraram na sua estante`);
     });
   },
   // grupo
@@ -1048,6 +1065,7 @@ async function abreApp(){ // já com a sessão aberta
     if (!S){ estado = 'parado'; erroEntrada = e.tipo === 'rede' && !e.servidor ? `Sem internet. O ${NOME} precisa dela na primeira vez.` : e.message; return pinta(); }
     semRede = e.servidor ? 'servidor' : true; return pinta();
   }
+  buscaCapas();
   if (window.LECTIO.notificacoes) Avisos.acerta().then(() => { if (estado === 'dentro' && !ui.pilha.length) pinta(); else if (folhaAtual()?.tipo === 'ajustes') pintaFolha(); if (Avisos.situacao() === 'desligados') Avisos.chave().catch(() => {}); }).catch(() => {}); // a chave já fica à mão para o toque
   if (recusas.length) avisa(recusas[0]);
   if (direto) return abreDireto();

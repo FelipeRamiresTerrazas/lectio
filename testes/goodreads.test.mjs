@@ -25,3 +25,7 @@ test('outro arquivo ou vazio não passa; colunas em outra ordem passam; arquivo 
   assert.equal(le('').erro, 'vazio'); assert.equal(le('a,b\n1,2').erro, 'outro'); assert.equal(le('PK\u0003\u0004lixo').erro, 'outro'); assert.equal(le('Exclusive Shelf,Title,Book Id\nread,A,1').livros[0].titulo, 'A');
   const g = T + Array.from({length: 5000}, (_, i) => `${i + 1},"T${i}, x",A,10,,,read,"${'r'.repeat(400)}",1`).join('\n'), t0 = Date.now(); assert.equal(le(g).livros.length, 5000); assert.ok(Date.now() - t0 < 1500);
 });
+test('o ISBN vem limpo, para achar a capa da edição certa', () => {
+  const t = 'Book Id,Title,Author,ISBN,ISBN13,Exclusive Shelf\n1,A,B,"=""0439023483""","=""9780439023481""",read\n2,C,D,"=""043902348X""","=""""",read\n3,E,F,"=""""","=""""",read\n4,G,H,12,abc,read';
+  assert.deepEqual(le(t).livros.map(b => b.isbn), ['9780439023481', '043902348X', undefined, undefined]);
+});

@@ -501,6 +501,15 @@ test('goodreads: biblioteca grande vai em partes e a lista mostra 60 de cada vez
   const a = await aparelho(x, {caminho: '/#estante'}); await a.toca('goodreads'); escolheG(a, arq); await a.le('1.201 livros para trazer', '#folha'); await a.toca('trazer'); await a.le('1.201 livros entraram', '#aviso'); await a.le('Terminei 1201');
   assert.equal(a.d.querySelectorAll('#resultados .livro').length, 60); await a.toca('verTodos'); assert.equal(a.d.querySelectorAll('#resultados .livro').length, 1201); const o = (await db.sql('select count(distinct ordem) n, max(ordem) m from public.estante where pessoa = $1', [x]))[0]; assert.deepEqual([Number(o.n), o.m], [1201, -1]); assert.deepEqual(a.erros, []);
 });
+test('capas do Goodreads: chegam sozinhas, também para quem já trouxe, sem mexer no que a pessoa digita; o que não tem não é procurado de novo', async () => {
+  await db.relogio(sp(HOJE)); const x = await db.pessoa('Rute'), C = n => `https://covers.openlibrary.org/b/id/${n}-M.jpg`; await db.grupo(x); srv.pedidosCapa = 0; srv.capas = null;
+  await db.rpc(x, 'importar_livros', {p_livros: JSON.stringify(Array.from({length: 6}, (_, i) => ({id: String(i + 1), titulo: 'Livro ' + i, autor: 'Autor', lista: i ? 'terminei' : 'lendo', paginas: 100})))});
+  // Catálogo fora do ar: um pedido só, e fica para a próxima abertura
+  const a0 = await aparelho(x, {caminho: '/#estante'}); await a0.le('Livro 0'); await espera(() => srv.pedidosCapa === 1); await new Promise(r => setTimeout(r, 60)); assert.equal(srv.pedidosCapa, 1); assert.equal(a0.d.querySelector('.capa img'), null); assert.deepEqual(a0.erros, []); a0.fecha();
+  srv.capas = {'Livro 0': C(10), 'Livro 5': C(15)}; const a = await aparelho(x, {memoria: a0.memoria()}); await espera(() => a.d.querySelector(`.cartao .capa img[src="${C(10)}"]`), 'capa no cartão de hoje'); await espera(() => a.memoria()['lectio:semCapa'] === '4', 'marcou os que ficaram');
+  assert.equal(srv.pedidosCapa, 3); await a.toca('ir', 'estante'); await a.toca('lista', 'terminei'); assert.equal(a.d.querySelectorAll(`#resultados img[src="${C(15)}"]`).length, 1); assert.equal(a.d.querySelectorAll('#resultados .capa img').length, 1); const m = a.memoria(); assert.deepEqual(a.erros, []); a.fecha();
+  const b = await aparelho(x, {memoria: m}); await b.le('Livro 0'); await new Promise(r => setTimeout(r, 80)); assert.equal(srv.pedidosCapa, 3, 'nada a procurar, nenhum pedido'); srv.capas = null;
+});
 
 /* ---------- versão nova com o app aberto ---------- */
 // O service worker de mentira avisa que outra versão assumiu; o jsdom não recarrega, então contamos os pedidos de recarregar.

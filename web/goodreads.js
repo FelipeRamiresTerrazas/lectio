@@ -1,4 +1,4 @@
-// Lê o arquivo que o site do Goodreads exporta (goodreads_library_export.csv), inteiro no aparelho. Daqui só saem título, autor, páginas, lista e data:
+// Lê o arquivo que o site do Goodreads exporta (goodreads_library_export.csv), inteiro no aparelho. Daqui só saem título, autor, ISBN, páginas, lista e data:
 // notas, resenhas e anotações particulares nem são guardadas. O arquivo é texto de fora: tudo é conferido aqui, de novo no banco, e escapado na tela.
 const Goodreads = (() => {
   // CSV com aspas, vírgulas e quebras de linha dentro das células. Se alguém salvou pelo Excel em português, o separador vira ponto e vírgula.
@@ -27,7 +27,7 @@ const Goodreads = (() => {
   // Devolve {livros} ou {erro}. "de" é o nome de uma lista que a pessoa criou lá; chave junta duas edições do mesmo livro.
   function le(texto, chave){
     const [topo, ...resto] = linhas(texto); if (!topo) return {erro: 'vazio'};
-    const onde = n => topo.findIndex(c => c.trim().toLowerCase() === n), I = {id: onde('book id'), titulo: onde('title'), autor: onde('author'), lista: onde('exclusive shelf'), paginas: onde('number of pages'), lido: onde('date read'), posto: onde('date added'), vezes: onde('read count')};
+    const onde = n => topo.findIndex(c => c.trim().toLowerCase() === n), I = {id: onde('book id'), titulo: onde('title'), autor: onde('author'), lista: onde('exclusive shelf'), paginas: onde('number of pages'), lido: onde('date read'), posto: onde('date added'), vezes: onde('read count'), isbn: onde('isbn'), isbn13: onde('isbn13')};
     if (I.id < 0 || I.titulo < 0 || I.lista < 0) return {erro: 'outro'};
     const livros = new Map();
     for (const l of resto){
@@ -37,6 +37,7 @@ const Goodreads = (() => {
       const lido = data(v('lido')), n = Number(v('paginas')), b = {id, titulo, autor: limpa(v('autor'), 200), paginas: Number.isInteger(n) && n >= 1 && n <= 20000 ? n : null};
       b.lista = shelf === 'read' ? 'terminei' : shelf === 'currently-reading' ? 'lendo' : shelf === 'to-read' ? 'quero' : NAO.test(shelf) ? 'nao' : lido || Number(v('vezes')) > 0 ? 'terminei' : 'quero';
       if (!['read', 'currently-reading', 'to-read'].includes(shelf) && b.lista !== 'nao') b.de = limpa(shelf, 40) || 'sem lista';
+      const isbn = [v('isbn13'), v('isbn')].map(x => x.replace(/[^\dXx]/g, '').toUpperCase()).find(x => /^(\d{9}[\dX]|\d{13})$/.test(x)); if (isbn) b.isbn = isbn; // vem como ="978…"
       b.quando = b.lista === 'terminei' ? lido : data(v('posto'));
       const k = chave(b), a = livros.get(k); if (!a || PESO[b.lista] > PESO[a.lista]) livros.set(k, b);
     }

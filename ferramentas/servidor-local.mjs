@@ -37,7 +37,7 @@ export async function sobe(db, porta = 0){
         if (u.pathname === '/' || u.pathname === '/lectio'){ res.writeHead(302, {location: '/lectio/' + u.search}); return res.end(); }
         if (!u.pathname.startsWith('/lectio/')) return manda(404, {});
         const f = decodeURIComponent(u.pathname.slice(7)).replace(/^\/$/, '/index.html'); if (f.includes('..')) return manda(400, {});
-        if (f === '/config.js'){ res.writeHead(200, {'content-type': 'text/javascript'}); return res.end(`window.LECTIO = {nome: '${NOME}', url: location.origin, chave: 'local', semCopia: true, google: ${est.google}, notificacoes: ${est.notificacoes}, enviaEmail: ${est.envia}};`); }
+        if (f === '/config.js'){ res.writeHead(200, {'content-type': 'text/javascript'}); return res.end(`window.LECTIO = {nome: '${NOME}', url: location.origin, chave: 'local', semCopia: true, pausaCapas: 5, google: ${est.google}, notificacoes: ${est.notificacoes}, enviaEmail: ${est.envia}};`); }
         const c = await readFile(new URL('../web' + f, import.meta.url)).catch(() => null); if (!c) return manda(404, {});
         res.writeHead(200, {'content-type': TIPOS[extname(f)] || 'application/octet-stream'}); return res.end(c);
       }
@@ -102,6 +102,11 @@ export async function sobe(db, porta = 0){
         if (JSON.parse(corpo).confirmo !== 'EXCLUIR') return manda(400, {erro: 'confirmar'}); if (est.exclusaoFalha) return manda(500, {erro: 'tente'});
         await db.sql('delete from storage.objects where name like $1', [eu + '/%']); await db.como(eu, 'select public.excluir_conta($1)', [eu], 'service_role');
         for (const [k, c] of est.contas) if (c.id === eu) est.contas.delete(k); return manda(200, {ok: true});
+      }
+      if (parte === 'functions' && JSON.parse(corpo).capas){ // aqui o catálogo é est.capas: título e a capa dele
+        est.pedidosCapa = (est.pedidosCapa || 0) + 1; if (!est.capas) return manda(200, {capas: {}, faltam: 1, falta: 'catalogo'});
+        const [{v}] = await db.como(eu, 'select public.capas_a_buscar() v'), capas = {}; for (const b of v.livros){ const c = est.capas[b.titulo] || null; await db.como(eu, 'select public.guardar_capa($1, $2)', [b.id, c]); if (c) capas[b.id] = c; }
+        return manda(200, {capas, faltam: v.faltam - v.livros.length});
       }
       if (parte === 'functions'){ est.buscas++; const {q} = JSON.parse(corpo); return manda(200, {livros: est.falta ? [] : LIVROS.filter(b => (b.titulo + b.autor).toLowerCase().includes(q.toLowerCase())), falta: est.falta}); }
       // fotos
