@@ -112,7 +112,7 @@ test('capa só de catálogo conhecido, e o mesmo código não duplica o livro', 
 
 test('avatar: cada um troca só o seu, só entre os que existem, e só quem é do grupo vê', async () => {
   const a = await db.pessoa('Vera'), b = await db.pessoa('Xico'), fora = await db.pessoa('Yara'), g = await db.grupo(a); await db.rpc(b, 'entrar_no_grupo', {p_codigo: g.codigo});
-  const {readFileSync} = await import('node:fs'), ids = Object.keys(new Function(readFileSync(new URL('../web/avatares.js', import.meta.url), 'utf8') + ';return AVATARES')()); assert.equal(ids.length, 16);
+  const {readFileSync} = await import('node:fs'), ids = Object.keys(new Function(readFileSync(new URL('../web/avatares.js', import.meta.url), 'utf8') + ';return AVATARES')()); assert.equal(ids.length, 32);
   const ve = async q => (await db.rpc(q, 'carregar', {})).avatares;
   assert.deepEqual(await ve(a), {}); for (const id of ids) await db.rpc(a, 'salvar_avatar', {p_avatar: id}); // todo desenho do app é aceito pelo banco
   assert.deepEqual(await ve(a), {[a]: ids.at(-1)}); assert.deepEqual(await ve(b), {[a]: ids.at(-1)}); assert.deepEqual(await ve(fora), {});

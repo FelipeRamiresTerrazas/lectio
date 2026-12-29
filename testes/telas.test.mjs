@@ -207,11 +207,13 @@ test('com as notificações ainda desligadas no projeto, nada delas aparece', as
 test('avatar: tocar no nome abre a escolha; o bicho aparece no lugar da inicial para o grupo; dá para voltar', async () => {
   await db.relogio(new Date().toISOString()); const x = await db.pessoa('Wanda'), y = await db.pessoa('Zeca'), g = await db.grupo(x); await db.rpc(y, 'entrar_no_grupo', {p_codigo: g.codigo}); await db.livro(x, 'Quincas Borba', 200);
   const a = await aparelho(x, {caminho: '/#perfil'}); await a.le('Escolher avatar'); assert.match(a.texto('#tela h1'), /Wanda/); assert.equal(a.d.querySelector('.topo .avatar').textContent, 'W');
-  await a.toca('avatar'); await a.le('Seu avatar', '#folha'); assert.equal(a.d.querySelectorAll('.bichos button').length, 16); assert.equal(a.el('bicho', '').getAttribute('aria-pressed'), 'true');
-  await a.toca('bicho', 'capivara'); assert.equal(a.el('bicho', 'capivara').getAttribute('aria-pressed'), 'true'); await a.toca('salvarAvatar'); await a.le('Avatar salvo: capivara'); await a.le('Trocar avatar', '#tela'); assert.ok(a.d.querySelector('.topo .avatar svg'));
+  await a.toca('avatar'); await a.le('Seu avatar', '#folha'); const cabe = () => a.d.querySelectorAll('.bichos button').length; assert.equal(cabe(), 16); assert.ok(a.el('bicho', 'anao')); assert.equal(a.el('bicho', 'capivara'), undefined); assert.equal(a.el('bicho', '').getAttribute('aria-pressed'), 'true');
+  await a.toca('grupoAvatar', '1'); assert.equal(cabe(), 16); assert.equal(a.el('bicho', 'anao'), undefined); await a.toca('bicho', 'capivara'); assert.equal(a.el('bicho', 'capivara').getAttribute('aria-pressed'), 'true'); await a.toca('salvarAvatar'); await a.le('Avatar salvo: capivara'); await a.le('Trocar avatar', '#tela'); assert.ok(a.d.querySelector('.topo .avatar svg'));
   const b = await aparelho(y, {caminho: '/#grupo'}); await b.le('Quincas Borba'); const linha = b.el('pessoa', x); assert.ok(linha.querySelector('.quem .avatar svg')); assert.ok(linha.querySelector('.quem .capa')); await b.toca('pessoa', x); assert.ok(b.d.querySelector('#folha .avatar.g svg')); assert.equal(b.el('avatar'), undefined); await b.toca('fechar');
   await b.toca('pessoa', y); await b.toca('avatar'); await b.le('Seu avatar', '#folha'); await b.toca('fechar'); // o próprio nome, na colocação
-  await a.toca('avatar'); await a.toca('bicho', ''); await a.toca('salvarAvatar'); await a.le('Voltou para a inicial'); assert.equal(a.d.querySelector('.topo .avatar').textContent, 'W'); assert.deepEqual([...a.erros, ...b.erros], []);
+  await a.toca('avatar'); assert.equal(a.el('grupoAvatar', '1').getAttribute('aria-pressed'), 'true'); // abre no grupo do avatar atual
+  await a.toca('grupoAvatar', '0'); await a.toca('bicho', 'bruxa'); await a.toca('salvarAvatar'); await a.le('Avatar salvo: bruxa');
+  await a.toca('avatar'); assert.ok(a.el('bicho', 'bruxa')); await a.toca('bicho', ''); await a.toca('salvarAvatar'); await a.le('Voltou para a inicial'); assert.equal(a.d.querySelector('.topo .avatar').textContent, 'W'); assert.deepEqual([...a.erros, ...b.erros], []);
 });
 
 test('avatar: enquanto o banco não tem a novidade, fica tudo como antes', async () => {
@@ -262,4 +264,11 @@ test('aparência: a cor escolhida vale no app todo, fica no aparelho e não vai 
   // Na próxima abertura a cor já vale antes do resto da página, e também na tela de entrada
   const b = await aparelho(null, {memoria: {'lectio:cor': '"floresta"', 'lectio:modo': '"claro"'}}); await b.le('Crie uma senha'); assert.equal(b.d.documentElement.dataset.cor, 'floresta'); assert.deepEqual(barra(b), ['#014826', '#014826']);
   const c = await aparelho(n, {memoria: {'lectio:cor': '"xadrez"'}}); await c.le('Hoje são 10 páginas'); assert.equal(c.d.documentElement.dataset.cor, 'vinho'); assert.deepEqual([...a.erros, ...b.erros, ...c.erros], []);
+});
+
+test('foto: desistir de escolher não fecha o registro nem perde o que foi escrito; o Esc na folha ainda fecha', async () => {
+  await db.relogio(sp(HOJE)); const id = await db.pessoa('Otto'); await db.grupo(id); await db.livro(id, 'Vidas secas', 176); const a = await aparelho(id); await a.le('Hoje são 10 páginas');
+  await a.toca('ler'); a.escreve('#valorLer', '12'); a.escreve('#trechoLer', 'Uma frase'); const folha = a.d.querySelector('#folha');
+  a.d.querySelector('#foto').dispatchEvent(new a.w.Event('cancel', {bubbles: true})); assert.ok(folha.open); assert.equal(a.d.querySelector('#trechoLer').value, 'Uma frase'); assert.equal(a.d.querySelector('#valorLer').value, '12');
+  folha.dispatchEvent(new a.w.Event('cancel', {cancelable: true})); assert.ok(!folha.open); assert.deepEqual(a.erros, []);
 });
