@@ -57,6 +57,7 @@ function medalha(t, larg){
 }
 
 const ICONES = {
+  caneta: '<path d="M4.5 19.5l.9-4L16 4.9a1.8 1.8 0 0 1 2.6 0l.5.5a1.8 1.8 0 0 1 0 2.6L8.5 18.6z"/><path d="M14 7l3 3"/>',
   hoje:'<path d="M4 20h16M6 20V7h4v13M10 20V4h4v16M14 20l0-12 4-1 2.5 12.5"/>',
   grupo:'<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v3M8 20h8M10 17h4v3h-4z"/>',
   mural:'<path d="M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12h5"/>',

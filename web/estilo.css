@@ -143,6 +143,10 @@ textarea{resize:vertical;min-height:84px}
 .cadeado{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--papel);color:var(--ink);box-shadow:0 0 0 1px var(--borda)}.preso .cadeado .ic{width:15px;height:15px;padding:0;background:none;border-radius:0}
 button.preso:not(.item) .cadeado{position:absolute;top:2px;right:2px}.tintas .preso .cadeado{top:auto;right:0;bottom:0;width:20px;height:20px}.tintas .preso .cadeado .ic{width:13px;height:13px}.trofeu>.ic{width:64px;height:64px;color:var(--marca)}
 
+/* três botões lado a lado, com o ícone em cima do nome para caber no celular estreito */
+.tripla{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;position:relative}.tripla .bt{flex-direction:column;gap:2px;padding:8px 2px;font-size:13px;min-height:60px}@media(max-width:345px){.tripla .bt{font-size:12px}}.tripla #foto:focus-visible{outline:0}.tripla label:has(+ #foto:focus-visible){outline:3px solid var(--vinho);outline-offset:2px}
+.quemleu{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
 #folha a{color:var(--vinho)}
 
 /* estatísticas */

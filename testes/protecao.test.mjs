@@ -145,10 +145,9 @@ test('notificação da denúncia: só a quem pode decidir, uma vez, sem dizer qu
   await db.rpc(b, 'denunciar', {p_grupo: g.g, p_tipo: 'pessoa', p_alvo: a, p_motivo: 'outro'}); assert.deepEqual(quem(await avisa(b)), ['op'], 'contra um admin, só quem cuida do app');
   for (const p of ['anon', 'authenticated']) await assert.rejects(db.como(c, 'select public.preparar_aviso_denuncia($1)', [c], p), /permission denied/); await db.sql('delete from privado.operadores');
 });
-test('bloqueio: a leitura de um não vira notificação para o outro, e a tela recebe só o que é de cada um', async () => {
+test('bloqueio: a tela recebe só o que é de cada um', async () => {
   const [g, a, b, c] = await cena('Eli', 'Flor', 'Guto'), n = (id, x) => db.rpc(id, 'ligar_avisos', {p_endereco: 'https://fcm.googleapis.com/fcm/send/' + x, p_chave: 'B' + 'a'.repeat(86), p_segredo: 's'.repeat(22)}); for (const [i, x] of [[a, 'eli'], [b, 'flor'], [c, 'guto']]) await n(i, x);
-  await db.rpc(a, 'bloquear', {p_pessoa: b}); const prep = async (q, l) => (await db.como(q, 'select public.preparar_aviso($1, $2) v', [l, q], 'service_role'))[0].v?.aparelhos.map(x => x.endereco.split('/').at(-1)).sort();
-  assert.deepEqual(await prep(b, await db.le(b, await db.livro(b), 12)), ['guto']); assert.deepEqual(await prep(a, await db.le(a, await db.livro(a), 12)), ['guto']);
+  await db.rpc(a, 'bloquear', {p_pessoa: b});
   assert.deepEqual((await tela(a, g.g)).protecao, {bloqueei: [{id: b, nome: 'Flor'}], esconder: [b], denunciei: [], termos: null, cuido: false, denuncias: []}); const pb = (await tela(b, g.g)).protecao; assert.deepEqual([pb.bloqueei, pb.esconder], [[], [a]]);
   await db.rpc(c, 'denunciar', {p_grupo: g.g, p_tipo: 'pessoa', p_alvo: b, p_motivo: 'golpe'}); assert.deepEqual((await tela(a, g.g)).protecao.denuncias, [g.g]); for (const x of [b, c]) assert.deepEqual((await tela(x, g.g)).protecao.denuncias, []);
 });

@@ -31,7 +31,7 @@ const Dados = (() => {
     return x;
   }
   const CONTA = {
-    invalid_credentials: 'E-mail ou senha não conferem. Se você criou a conta pelo Google, entre por ele.',
+    invalid_credentials: 'E-mail ou senha não conferem.' + (window.LECTIO.google ? ' Se você criou a conta pelo Google, entre por ele.' : ''),
     user_already_exists: 'Já existe uma conta com esse e-mail. Use “Entrar”.', email_exists: 'Já existe uma conta com esse e-mail. Use “Entrar”.',
     email_address_not_authorized: `O ${NOME} ainda não consegue mandar e-mail para esse endereço. Avise quem te convidou.`,
     email_address_invalid: 'Esse e-mail não foi aceito. Confira se está escrito certo.', validation_failed: 'Confira o e-mail e a senha.',
@@ -72,11 +72,11 @@ const Dados = (() => {
 
   const minhaFila = () => (Guarda.le('fila') || []).filter(x => x.eu === sessao?.user.id);
   const gravaFila = l => Guarda.poe('fila', [...(Guarda.le('fila') || []).filter(x => x.eu !== sessao?.user.id), ...l]);
-  let enviando = null, avisando = 0;
+  let enviando = null;
   // Toda leitura passa pela fila, com ou sem internet: assim nenhuma se perde se a conexão cair no meio.
   function enviaFila(){ return enviando ??= envia().finally(() => { enviando = null; }); }
   async function envia(){
-    const recusadas = [], novas = [];
+    const recusadas = [];
     for (let x; (x = minhaFila()[0]);){
       const atraso = Math.min(1e6, Math.max(0, Math.round((Date.now() - new Date(x.quando)) / 1000))), caminho = x.foto ? `${x.eu}/${x.id}.jpg` : null;
       try{
@@ -86,7 +86,6 @@ const Dados = (() => {
           if (error && !/exists|duplicate/i.test(error.message)){ if (!error.status && !error.statusCode) throw traduz({message: error.message}); foto = null; recusadas.push('A leitura foi salva, mas a foto não subiu.'); }
         }
         await rpc('registrar_leitura', {p_id: x.id, p_livro: x.livro, p_ate: x.ate, p_segundos_atras: atraso < 90 ? 0 : atraso, p_foto: foto});
-        novas.push(x.id);
         if (x.trecho) await rpc('publicar_trecho', {p_id: x.trecho.id, p_grupo: x.trecho.grupo, p_livro: x.livro, p_trecho: x.trecho.trecho, p_pagina: x.ate});
       }catch(e){
         if (e.tipo !== 'regra') throw e; // rede ou sessão: fica na fila
@@ -94,8 +93,6 @@ const Dados = (() => {
       }
       gravaFila(minhaFila().filter(y => y.id !== x.id));
     }
-    // Avisar o grupo não segura a tela nem dá erro para quem leu: o servidor decide se vale um aviso.
-    if (window.LECTIO.notificacoes) for (const leitura of novas) { avisando++; sb.functions.invoke('avisar', {body: {leitura}}).catch(() => {}).finally(() => { avisando--; }); }
     return recusadas;
   }
 
@@ -147,7 +144,7 @@ const Dados = (() => {
   return {
     Avisos,
     sb, rpc, enviaFila, minhaFila,
-    get parado(){ return !enviando && !avisando; }, // nada a caminho do servidor
+    get parado(){ return !enviando; }, // nada a caminho do servidor
     get eu(){ return sessao?.user.id; }, get email(){ return sessao?.user.email; },
     // Devolve de que link a pessoa veio ('signup', 'recovery') ou o erro dele.
     async abreLink(){
@@ -156,11 +153,14 @@ const Dados = (() => {
       try{ await adota(v); return {tipo: v.type}; }catch(e){ return {erro: e.servidor ? 'servidor' : e.tipo === 'rede' ? 'rede' : 'link'}; }
     },
     async inicia(){ const {data} = await sb.auth.getSession(); sessao = data.session || Guarda.le('sessao'); /* sem internet e com a sessão vencida, segue com a guardada */ sb.auth.onAuthStateChange((ev, s) => { if (s || ev === 'SIGNED_OUT') sessao = s; }); return sessao; },
-    async criaConta(nome, email, password){
-      const d = await conta(porLink.auth.signUp({email, password, options: {data: {nome}, emailRedirectTo: RAIZ}}));
+    // O convite vai junto da conta: o link do e-mail pode abrir em outro navegador, onde ele não está guardado.
+    async criaConta(nome, email, password, convite){
+      const d = await conta(porLink.auth.signUp({email, password, options: {data: {nome, ...(convite && {convite})}, emailRedirectTo: RAIZ}}));
       if (d.session) await adota(d.session);
       return !!d.session; // sem sessão: falta abrir o link que foi por e-mail
     },
+    get convite(){ return sessao?.user.user_metadata?.convite || null; }, // {cod, sim}
+    async largaConvite(){ if (this.convite) await sb.auth.updateUser({data: {convite: null}}).catch(() => {}); },
     async entraEmail(email, password){ sessao = (await conta(sb.auth.signInWithPassword({email, password}))).session; },
     reenviaLink: email => conta(porLink.auth.resend({type: 'signup', email, options: {emailRedirectTo: RAIZ}})),
     pedeSenha: email => conta(porLink.auth.resetPasswordForEmail(email, {redirectTo: RAIZ})),

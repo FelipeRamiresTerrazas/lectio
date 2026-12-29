@@ -12,17 +12,17 @@ const NOME = /nome: '([^']+)'/.exec(await readFile(new URL('../web/config.js', i
 export const LIVROS = [['Torto arado', 'Itamar Vieira Junior', 264], ['Vidas secas', 'Graciliano Ramos', 176], ['O hobbit', 'J. R. R. Tolkien', null]]
   .map(([titulo, autor, paginas], i) => ({google_id: 'g' + i, titulo, autor, paginas, capa: null, ano: '2019', editora: 'Exemplo', idioma: 'pt'}));
 
-export function sessaoDe(id, email){
-  const exp = Math.floor(Date.now() / 1000) + 3600, user = {id, email, aud: 'authenticated', role: 'authenticated', user_metadata: {}, app_metadata: {}};
+export function sessaoDe(id, email, dados = {}){
+  const exp = Math.floor(Date.now() / 1000) + 3600, user = {id, email, aud: 'authenticated', role: 'authenticated', user_metadata: dados, app_metadata: {}};
   return {access_token: `${b64({alg: 'HS256', typ: 'JWT'})}.${b64({sub: id, role: 'authenticated', exp})}.c2ln`, refresh_token: 'r-' + id, token_type: 'bearer', expires_in: 3600, expires_at: exp, user};
 }
 
 export async function sobe(db, porta = 0){
   const est = {caiu: false, buscas: 0, falta: null, codigos: new Map(), arquivos: new Map(),
     // entrada: google ligado?, confirmação de e-mail desligada?, envia para qualquer endereço?; contas e e-mails enviados
-    google: true, autoconfirma: false, envia: true, contas: new Map(), emails: [], avisos: [], notificacoes: true};
+    google: true, autoconfirma: false, envia: true, contas: new Map(), dados: new Map(), emails: [], avisos: [], notificacoes: true};
   const recusa = (s, code, extra) => Object.assign(new Error(code), {conta: s, corpo: {code: s, error_code: code, msg: code, ...extra}});
-  function manda_email(email, tipo, id, volta){ if (est.remetente) throw recusa(500, 'unexpected_failure', {msg: tipo === 'signup' ? 'Error sending confirmation email' : 'Error sending recovery email'}); if (!est.envia) throw recusa(400, 'email_address_not_authorized'); const x = sessaoDe(id, email); est.emails.push({email, tipo, link: `${volta}#access_token=${x.access_token}&expires_in=3600&refresh_token=${x.refresh_token}&token_type=bearer&type=${tipo}`}); }
+  function manda_email(email, tipo, id, volta){ if (est.remetente) throw recusa(500, 'unexpected_failure', {msg: tipo === 'signup' ? 'Error sending confirmation email' : 'Error sending recovery email'}); if (!est.envia) throw recusa(400, 'email_address_not_authorized'); const x = sessaoDe(id, email, est.dados.get(id)); est.emails.push({email, tipo, link: `${volta}#access_token=${x.access_token}&expires_in=3600&refresh_token=${x.refresh_token}&token_type=bearer&type=${tipo}`}); }
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x'), partes = []; for await (const p of req) partes.push(p);
     const corpo = Buffer.concat(partes), manda = (s, o) => { res.writeHead(s, {'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'}); res.end(o === undefined ? '' : JSON.stringify(o)); };
@@ -37,7 +37,7 @@ export async function sobe(db, porta = 0){
         if (u.pathname === '/' || u.pathname === '/lectio'){ res.writeHead(302, {location: '/lectio/' + u.search}); return res.end(); }
         if (!u.pathname.startsWith('/lectio/')) return manda(404, {});
         const f = decodeURIComponent(u.pathname.slice(7)).replace(/^\/$/, '/index.html'); if (f.includes('..')) return manda(400, {});
-        if (f === '/config.js'){ res.writeHead(200, {'content-type': 'text/javascript'}); return res.end(`window.LECTIO = {nome: '${NOME}', url: location.origin, chave: 'local', semCopia: true, notificacoes: ${est.notificacoes}, enviaEmail: ${est.envia}};`); }
+        if (f === '/config.js'){ res.writeHead(200, {'content-type': 'text/javascript'}); return res.end(`window.LECTIO = {nome: '${NOME}', url: location.origin, chave: 'local', semCopia: true, google: ${est.google}, notificacoes: ${est.notificacoes}, enviaEmail: ${est.envia}};`); }
         const c = await readFile(new URL('../web' + f, import.meta.url)).catch(() => null); if (!c) return manda(404, {});
         res.writeHead(200, {'content-type': TIPOS[extname(f)] || 'application/octet-stream'}); return res.end(c);
       }
@@ -49,24 +49,25 @@ export async function sobe(db, porta = 0){
           if (b.password.length < 6) throw recusa(422, 'weak_password', {weak_password: {reasons: ['length']}});
           if (c && est.autoconfirma) throw recusa(422, 'user_already_exists');
           if (c?.ok) return manda(200, {id: randomUUID(), email: b.email, aud: 'authenticated', identities: []}); // não conta que a conta existe
-          const id = c?.id || randomUUID();
+          const id = c?.id || randomUUID(); if (!c) est.dados.set(id, b.data || {});
           if (!est.autoconfirma) manda_email(b.email, 'signup', id, volta);
           if (!c) await db.sql('insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)', [id, b.email, b.data]);
           est.contas.set(b.email.toLowerCase(), {id, senha: b.password, ok: est.autoconfirma});
-          return manda(200, est.autoconfirma ? sessaoDe(id, b.email) : {id, email: b.email, aud: 'authenticated', identities: [{}], confirmation_sent_at: new Date().toISOString()});
+          return manda(200, est.autoconfirma ? sessaoDe(id, b.email, est.dados.get(id)) : {id, email: b.email, aud: 'authenticated', identities: [{}], confirmation_sent_at: new Date().toISOString()});
         }
         if (resto === 'resend'){ if (c && !c.ok) manda_email(b.email, 'signup', c.id, volta); return manda(200, {}); }
         if (resto === 'recover'){ if (c) manda_email(b.email, 'recovery', c.id, volta); return manda(200, {}); }
         if (resto === 'user'){
           const x = [...est.contas].find(([, x]) => x.id === eu); if (!eu) throw recusa(401, 'bad_jwt');
-          if (req.method === 'PUT' && x){ if (x[1].senha === b.password) throw recusa(422, 'same_password'); x[1].senha = b.password; }
+          if (req.method === 'PUT' && b.data) est.dados.set(eu, Object.fromEntries(Object.entries({...est.dados.get(eu), ...b.data}).filter(([, v]) => v !== null)));
+          if (req.method === 'PUT' && x && b.password){ if (x[1].senha === b.password) throw recusa(422, 'same_password'); x[1].senha = b.password; }
           if (x) x[1].ok = true; // abrir o link confirma o e-mail
-          return manda(200, sessaoDe(eu, x?.[0] || 'exemplo@lectio').user);
+          return manda(200, sessaoDe(eu, x?.[0] || 'exemplo@lectio', est.dados.get(eu)).user);
         }
         if (resto === 'token' && u.searchParams.get('grant_type') === 'password'){
           if (!c || c.senha !== b.password) throw recusa(400, 'invalid_credentials');
           if (!c.ok) throw recusa(400, 'email_not_confirmed');
-          return manda(200, sessaoDe(c.id, b.email));
+          return manda(200, sessaoDe(c.id, b.email, est.dados.get(c.id)));
         }
         if (resto === 'authorize'){ // no lugar da tela do Google: escolhe uma pessoa de exemplo
           const ps = await db.sql('select id, nome from public.perfis order by nome'); res.writeHead(200, {'content-type': TIPOS['.html']});
@@ -95,7 +96,6 @@ export async function sobe(db, porta = 0){
       if (parte === 'functions' && resto === 'avisar'){
         const b = JSON.parse(corpo); if (b.denuncia){ const [{v}] = await db.como(eu, 'select public.preparar_aviso_denuncia($1) v', [eu], 'service_role'); if (v) est.avisos.push(v); return manda(202, {espera: 0}); }
         if (b.acao === 'chave') return manda(200, {chave: 'B' + 'k'.repeat(86)});
-        setTimeout(async () => { const [{v}] = await db.como(eu, 'select public.preparar_aviso($1, $2) v', [b.leitura, eu], 'service_role'); if (v) est.avisos.push(v); }, est.espera || 0); // a de verdade espera 30 segundos
         return manda(202, {espera: 30});
       }
       if (parte === 'functions' && resto === 'excluir-conta'){

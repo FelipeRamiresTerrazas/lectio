@@ -38,10 +38,10 @@ export async function cifra(texto: string, ap: Pick<Aparelho, 'chave' | 'segredo
   return junta(sal, new Uint8Array([0, 0, 16, 0, meu.length]), meu, fechado);
 }
 
-export async function entrega(ap: Aparelho, texto: string, autorizacao: string, assunto: string) {
+export async function entrega(ap: Aparelho, texto: string, autorizacao: string, assunto: string, vale = 43200) {
   const r = await fetch(ap.endereco, {
     method: 'POST', body: await cifra(texto, ap), redirect: 'manual', signal: AbortSignal.timeout(10000),
-    headers: {Authorization: autorizacao, 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '43200', Urgency: 'normal', Topic: assunto},
+    headers: {Authorization: autorizacao, 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String(vale), Urgency: 'normal', Topic: assunto},
   });
   await r.body?.cancel();
   return r.status;
