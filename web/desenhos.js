@@ -72,7 +72,7 @@ const ICONES = {
   foto:'<path d="M4 8h4l1.5-2.5h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.2"/>',
   envia:'<circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="m8.3 10.7 6.9-3.9M8.3 13.3l6.9 3.9"/>',
   cadeado:'<path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
-  certo:'<path d="m5 12.5 4.5 4.5L19 7.5"/>', marca:'<path d="M7 4h10v16l-5-4-5 4z"/>',
+  certo:'<path d="m5 12.5 4.5 4.5L19 7.5"/>', marca:'<path d="M7 4h10v16l-5-4-5 4z"/>', coracao:'<path d="M12 20S4 15.2 4 9.4A4.4 4.4 0 0 1 12 6.9a4.4 4.4 0 0 1 8 2.5C20 15.2 12 20 12 20z"/>',
   convite:'<path d="M12 15V4M8 7.5 12 3.5l4 4M6 11H5v9h14v-9h-1"/>',
   engrenagem:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 };

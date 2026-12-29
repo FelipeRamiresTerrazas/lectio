@@ -314,7 +314,7 @@ const telas = {
     return `<header class="campo"><div class="dentro estreito">${topo(denunciasEm(S.grupo.id) ? `<button class="redondo" data-a="cuidar" aria-label="${diz`Cuidar do grupo, ${plural(denunciasEm(S.grupo.id),diz`denúncia`,diz`denúncias`)} para ver`}">${ic('engrenagem')}<i class="ponto"></i></button>` : icone('cuidar','engrenagem',diz`Cuidar do grupo`))}${outros}<div class="linhaflex cabeca"><div class="cresce"><small>${esc(S.grupo.nome)}${S.grupo.tema ? diz`, tema: ${esc(nomeTema(S.grupo.tema))}` : ''}</small><h1>${d ? esc(d.nome) : diz`Sem desafio ainda`}</h1><p>${d ? diz`${quandoDesafio()}. ${pgs(metaDe(S.hoje))} por dia, ${d.freq}× por semana.` : adm ? diz`Escolha a meta e comece.` : diz`Um admin ainda vai preparar o desafio.`}</p></div>${d ? `<button data-a="trofeuVer" aria-label="${diz`Ver o troféu e as regras`}">${medalha(d.trofeu,84)}</button>` : ''}</div>
       ${!d && adm ? bt('novoDesafio',diz`Preparar desafio`,'cheio largo') : f === 'encerrado' ? bt('resultado',diz`Ver resultado`,'cheio largo') : ''}${so && adm ? bt('convidar',`${ic('convite')}${diz`Convidar amigos`}`,`${!d || f === 'encerrado' ? 'fino' : 'cheio'} largo`) : ''}</div></header>${faixa()}
     <div class="corpo estreito">${mudancaMeta(7) ? `<div class="bloco"><p>${diz`${mudancaMeta(7)} Os pontos já ganhos ficam.`}</p></div>` : ''}<section class="sec" aria-label="${diz`Colocação`}"><ol class="solto">${curto.map(linhaRanking).join('')}</ol>${curto.length < r.length ? bt('verRanking',diz`Ver os ${r.length}`,'fino largo') : ''}</section>
-    <section class="sec"><header><h2>${diz`Mural`}</h2>${bt('frase',`${ic('marca')}${diz`Compartilhar frase`}`,'texto')}</header><div>${S.trechos.map(postHtml).join('') || `<p class="fraco">${diz`As frases que o grupo marcar aparecem aqui.`}</p>`}</div></section></div>`;
+    <section class="sec"><header><h2>${diz`Mural`}</h2>${bt('frase',`${ic('marca')}${diz`Compartilhar frase`}`,'texto')}</header><div>${S.trechos.map(postHtml).join('') || `<p class="fraco">${diz`As frases que o grupo compartilhar aparecem aqui.`}</p>`}</div></section></div>`;
   },
   estante(){
     return `<header class="campo"><div class="dentro estreito" style="padding-bottom:18px">${topo()}<h1 class="some">${diz`Livros`}</h1><div class="busca clara">${ic('busca')}<input type="search" id="busca" data-i="busca" value="${esc(ui.busca)}" placeholder="${diz`Buscar por título ou autor`}" aria-label="${diz`Buscar livro por título ou autor`}" autocomplete="off" enterkeyhint="search"></div></div></header>${faixa()}
@@ -335,10 +335,10 @@ const lugarDe = t => t.lugar || 1;
 const trofeuGanho = (t, meu) => `<div class="bloco trofeu">${medalha(t.trofeu,104)}<b>${esc(t.desafio)}</b><small>${diz`${ord(lugarDe(t))} lugar`}</small><small>${esc(t.trofeu.frase)}</small><small>${diaAno(t.dia)}</small>${meu ? `<button class="chip" data-a="postTrofeu" data-v="${t.desafioId}" aria-label="${diz`Compartilhar o troféu ${esc(t.desafio)}`}">${ic('envia')}${diz`Compartilhar`}</button>` : ''}</div>`;
 
 function postHtml(p){
-  const b = livro(p.livro), meu = p.gostei.includes(EU), n = p.com.length;
+  const b = livro(p.livro), meu = p.gostei.includes(EU), g = p.gostei.length, n = p.com.length;
   return `<article class="post"><div class="linhaflex">${avatar(p.quem)}<div class="cresce"><b>${esc(pessoa(p.quem).nome)}</b><br><small>${esc(b.titulo)}${p.pag ? `, p. ${p.pag}` : ''}</small></div>${p.quem === EU ? '' : icone('opcoes','pontos',diz`Opções da frase de ${pessoa(p.quem).nome}`,'trecho:'+p.id)}</div>
   <blockquote class="trecho"><mark>${esc(p.trecho)}</mark></blockquote>${p.texto ? `<p>${esc(p.texto)}</p>` : ''}
-  <div class="acoes"><button class="bt" data-a="gostar" data-v="${p.id}" aria-pressed="${meu}" aria-label="${diz`Marcar frase, ${p.gostei.length} marcaram`}">${ic('marca')}${p.gostei.length || diz`Marcar`}</button>${bt('comentar',`${ic('mural')}${n || diz`Comentar`}`,'',p.id,`aria-label="${n ? plural(n,diz`comentário`,diz`comentários`) : diz`Comentar`}"`)}</div></article>`;
+  <div class="acoes"><span class="curtir">${bt('gostar',`${ic('coracao')}${g ? '' : diz`Curtir`}`,'',p.id,`aria-pressed="${meu}" aria-label="${diz`Curtir a frase`}"`)}${g ? bt('curtiram',g,'',p.id,`aria-label="${diz`${plural(g,diz`curtida`,diz`curtidas`)}, ver quem curtiu`}"`) : ''}</span>${bt('comentar',`${ic('mural')}${n || diz`Comentar`}`,'',p.id,`aria-label="${n ? plural(n,diz`comentário`,diz`comentários`) : diz`Comentar`}"`)}</div></article>`;
 }
 
 /* ---------- busca de livros ---------- */
@@ -500,6 +500,11 @@ const folhas = {
     const p = S.trechos.find(x => x.id === f.id); if (!p) return {t:diz`Comentários`, c:`<p>${diz`Esta frase foi apagada.`}</p>`};
     return {t:diz`Comentários`, c:`<blockquote class="trecho"><mark>${esc(p.trecho)}</mark></blockquote><div class="pilha">${p.com.map(c => `<div class="fala linhaflex"><div class="cresce"><b>${esc(pessoa(c.quem).nome)}</b><p>${esc(c.texto)}</p></div>${c.quem === EU ? icone('apagarCom','fechar',diz`Apagar seu comentário`,c.id) : icone('opcoes','pontos',diz`Opções do comentário de ${pessoa(c.quem).nome}`,'comentario:'+c.id)}</div>`).join('') || `<p class="fraco">${diz`Ninguém comentou ainda.`}</p>`}</div>${p.quem === EU ? `<div class="miudos inicio"><button data-a="postDoMural" data-v="${p.id}">${diz`Criar post`}</button><button data-a="apagarPost" data-v="${p.id}">${diz`Apagar frase`}</button></div>` : ''}`,
       p:`<div class="linhaflex"><input type="text" id="com" data-i="campo" data-c="com" value="${esc(f.com||'')}" placeholder="${diz`Escreva um comentário`}" aria-label="${diz`Comentário`}" maxlength="300" autocomplete="off">${bt('enviarCom',diz`Enviar`,'vinho')}</div>`};
+  },
+  curtiram(f){
+    const p = S.trechos.find(x => x.id === f.id); if (!p) return {t:diz`Quem curtiu`, c:`<p>${diz`Esta frase foi apagada.`}</p>`};
+    const quem = p.gostei.filter(q => q !== EU).map(q => [q, pessoa(q).nome]).sort((a,b) => a[1].localeCompare(b[1],Idioma.regiao)); if (p.gostei.includes(EU)) quem.unshift([EU, diz`Você`]);
+    return {t:diz`Quem curtiu`, c:`<ul class="atos">${quem.map(([q,nome]) => `<li>${avatar(q)}<b>${esc(nome)}</b></li>`).join('') || `<li>${diz`Ninguém curtiu ainda.`}</li>`}</ul>`};
   },
   trofeu(f){
     const t = f.t, g = (campo,ops,cls,des) => `<div class="opcoes ${cls}">${Object.entries(ops).map(([k,o]) => `<button data-a="tset" data-v="${campo}:${k}" aria-pressed="${t[campo]===k}">${des(k,o)}${o[0]}</button>`).join('')}</div>`;
@@ -967,7 +972,13 @@ const acoes = {
     return pede('publicar_trecho',{p_id:f.id, p_grupo:S.grupo.id, p_livro:f.livro, p_trecho:frase, p_pagina:progresso(f.livro) || null, p_texto:''},() => { reg.frase = {livro:f.livro, frase}; fecha(); avisa(diz`A frase está no mural`, () => pede('apagar_trecho',{p_id:f.id})); });
   },
   frasePost(){ const f = folhaAtual(); return abrePost({livro:f.livro, frase:f.frase, origem:f}); },
-  gostar: v => pede('marcar_trecho',{p_trecho:v}),
+  // O coração muda na hora do toque; se o servidor recusar ou não responder, ele volta.
+  gostar: v => faz(async () => {
+    const vira = () => { const p = S.trechos.find(x => x.id === v); if (p) p.gostei = p.gostei.includes(EU) ? p.gostei.filter(q => q !== EU) : [...p.gostei, EU]; pinta(); };
+    vira(); try{ await Dados.rpc('marcar_trecho',{p_trecho:v}); } catch(e){ vira(); throw e; }
+    await recarrega(); tudo();
+  }),
+  curtiram: v => abre('curtiram',{id:v}),
   comentar: v => abre('post',{id:v}),
   enviarCom(){ const f = folhaAtual(), t = (f.com||'').trim(); if (!t) return; return pede('comentar',{p_trecho:f.id, p_texto:t},() => { f.com = ''; }).then(() => { const c = $('.fcorpo'); if (c) c.scrollTop = 1e6; $('#com')?.focus(); }); },
   apagarCom(v){ abre('confirma',{t:diz`Apagar comentário`, texto:diz`Ele some do mural para todos.`, botao:diz`Apagar`, faz:() => pede('apagar_comentario',{p_id:v},() => { ui.pilha.pop(); avisa(diz`Comentário apagado`); })}); },

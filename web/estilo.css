@@ -111,7 +111,7 @@ small,.fraco{color:var(--fraco);font-size:14px}.campo small,.campo .fraco{color:
 .trecho{font:400 20px/1.62 var(--l);text-wrap:pretty}.trecho mark{background:var(--marcatexto);color:inherit;padding:.1em .12em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .fala{background:var(--bloco);border-radius:10px;padding:10px 12px}.fala p{overflow-wrap:anywhere}
 .acoes{display:flex;gap:6px;flex-wrap:wrap;margin-inline-start:-6px}.abas .chip,.acoes .bt{white-space:nowrap}.acoes .bt{min-height:44px;font-weight:500}
-.acoes [aria-pressed=true]{font-weight:700}.acoes [aria-pressed=true] .ic{fill:var(--marca);stroke:light-dark(#2a0716,#ffd93b)}
+.curtir{display:inline-flex}.acoes .curtir .bt{min-width:44px;padding-inline:10px}.acoes .curtir .bt+.bt{justify-content:flex-start;padding-inline-start:4px}.curtir [aria-pressed=true] .ic{fill:var(--vinho);stroke:var(--vinho)}
 
 /* formulários */
 label,.rot{font-weight:600;display:block}
