@@ -62,7 +62,10 @@ const leCodigo = t => (/convite=([0-9a-z]+)/i.exec(t)?.[1] || t).trim().toLowerC
 /* ---------- formatos ---------- */
 const diaCurto = s => { const d = data(s); return `${d.getDate()} ${d.toLocaleDateString('pt-BR',{month:'short'}).replace('.','')}`; };
 const dia = s => s === S.hoje ? 'hoje' : s === somaDias(S.hoje,-1) ? 'ontem' : `${SEMANA[(data(s).getDay()+6)%7]}, ${diaCurto(s)}`;
-const avatar = q => { const p = pessoa(q); return `<span class="avatar" style="background:${esc(p.cor)}" aria-hidden="true">${esc([...p.nome][0].toUpperCase())}</span>`; };
+// O bicho que a pessoa escolheu ou, enquanto não escolhe, a inicial. S.avatares só existe depois da migração lectio_avatares.
+const bolinha = (p, bicho, cls='') => `<span class="avatar ${cls}" style="background:${esc(p.cor)}" aria-hidden="true">${temAvatar(bicho) ? desenhoAvatar(bicho) : esc([...p.nome][0].toUpperCase())}</span>`;
+const bichoDe = id => S.avatares?.[id] || null;
+const avatar = (q, cls) => bolinha(pessoa(q), bichoDe(q), cls);
 const bt = (a,txt,cls='',v='',extra='') => `<button class="bt ${cls}" data-a="${a}" data-v="${esc(v)}" ${extra}>${txt}</button>`;
 const icone = (a,n,rot,v='',extra='') => `<button class="redondo" data-a="${a}" data-v="${esc(v)}" aria-label="${esc(rot)}" ${extra}>${ic(n)}</button>`;
 // Duas contas diferentes: o Day streak são dias seguidos com alguma leitura; a outra, semanas seguidas com a meta do grupo completa.
@@ -95,7 +98,7 @@ function semanaVisual(q){
 function linhaRanking(x){
   const {p,pts,pos} = x, b = p.livro && livro(p.livro), d = S.desafio;
   const fio = d ? p.pontos.map((n,s) => Array.from({length:d.freq},(_,i) => `<i class="${i<n?'on':''} ${s && !i?'corte':''}"></i>`).join('')).join('') : '';
-  return `<li><button class="lugar ${p.id===EU?'eu':''}" data-a="pessoa" data-v="${p.id}"><span class="pos" aria-label="${pts?`${pos}º lugar`:'sem pontos ainda'}">${pts?pos+'º':'·'}</span>${b ? capa(b,40) : avatar(p.id)}<span><strong>${esc(p.nome)}<small>${streakTexto(p.id)}</small></strong><small class="uma">${b ? esc(b.titulo) : 'sem livro aberto'}</small>${p.seq ? `<small class="uma">${semanasTexto(p.seq)}</small>` : ''}<span class="fio" aria-hidden="true">${fio}</span></span><span class="pts">${pts}<small>${pts===1?'ponto':'pontos'}</small></span></button></li>`;
+  return `<li><button class="lugar ${p.id===EU?'eu':''}" data-a="pessoa" data-v="${p.id}"><span class="pos" aria-label="${pts?`${pos}º lugar`:'sem pontos ainda'}">${pts?pos+'º':'·'}</span><span class="quem">${avatar(p.id)}${b ? capa(b,18) : ''}</span><span><strong>${esc(p.nome)}<small>${streakTexto(p.id)}</small></strong><small class="uma">${b ? esc(b.titulo) : 'sem livro aberto'}</small>${p.seq ? `<small class="uma">${semanasTexto(p.seq)}</small>` : ''}<span class="fio" aria-hidden="true">${fio}</span></span><span class="pts">${pts}<small>${pts===1?'ponto':'pontos'}</small></span></button></li>`;
 }
 function livroLinha(id, sub, a='livro'){
   const b = livro(id), n = progresso(id), t = paginasDe(id);
@@ -237,7 +240,7 @@ const telas = {
   },
   perfil(){
     const p = pessoa(EU), eu = S.grupo ? lugar(EU) : null, ts = trofeusDe(EU);
-    return `<header class="campo"><div class="dentro" style="padding-bottom:26px">${topo()}<div class="pilha"><h1>${esc(p.nome)}</h1><p>${eu && S.desafio ? `${eu.pts?`${eu.pos}º lugar com `:''}${plural(eu.pts,'ponto','pontos')}. ` : ''}${pgs(S.minhasPaginas)} registradas. ${streakTexto(EU)}${p.seq ? `, ${semanasTexto(p.seq)}` : ''}.</p></div></div></header>${faixa()}
+    return `<header class="campo"><div class="dentro" style="padding-bottom:26px">${topo()}<div class="pilha">${S.avatares ? `<h1><button class="meunome" data-a="avatar">${avatar(EU,'g')}<span>${esc(p.nome)}<small>${bichoDe(EU) ? 'Trocar avatar' : 'Escolher avatar'}</small></span></button></h1>` : `<h1>${esc(p.nome)}</h1>`}<p>${eu && S.desafio ? `${eu.pts?`${eu.pos}º lugar com `:''}${plural(eu.pts,'ponto','pontos')}. ` : ''}${pgs(S.minhasPaginas)} registradas. ${streakTexto(EU)}${p.seq ? `, ${semanasTexto(p.seq)}` : ''}.</p></div></div></header>${faixa()}
     <div class="corpo dois">
       <section class="sec"><h2>Troféus</h2>${ts.length ? `<div class="opcoes" style="grid-template-columns:repeat(2,minmax(0,1fr))">${ts.map(trofeuGanho).join('')}</div>` : '<div class="bloco"><p>Seu primeiro troféu aparece aqui quando você terminar um desafio em 1º.</p></div>'}</section>
       <section class="sec"><h2>Suas leituras</h2><ul class="atos">${historico(EU,10)}</ul></section>
@@ -324,11 +327,16 @@ const folhas = {
   },
   pessoa(f){
     const p = pessoa(f.id), x = lugar(p.id), b = p.livro && livro(p.livro), ts = trofeusDe(p.id);
-    return {t:esc(p.nome), c:`<p>${S.desafio ? `${x.pts?`${x.pos}º lugar com `:''}${plural(x.pts,'ponto','pontos')}. ` : ''}${streakTexto(p.id)}${p.seq ? `, ${semanasTexto(p.seq)}` : ''}.</p>
+    return {t:esc(p.nome), c:`<div class="linhaflex">${avatar(p.id,'g')}<p class="cresce">${S.desafio ? `${x.pts?`${x.pos}º lugar com `:''}${plural(x.pts,'ponto','pontos')}. ` : ''}${streakTexto(p.id)}${p.seq ? `, ${semanasTexto(p.seq)}` : ''}.</p></div>${p.id === EU && S.avatares ? bt('avatar', bichoDe(EU) ? 'Trocar avatar' : 'Escolher avatar','fino largo') : ''}
       <div class="vitrine" style="margin-top:0;padding-bottom:0"><div class="pilha">${semanaVisual(p.id)}</div></div>
       ${b ? `<div class="pilha"><p class="rot">Lendo agora</p><div class="livro">${capa(b,72)}<div><h3>${esc(b.titulo)}</h3><small>${esc(b.autor)}</small>${barra(p.pag,p.total)}<small>página ${p.pag} de ${p.total}</small></div></div></div>` : ''}
       ${ts.length?`<div class="pilha"><p class="rot">Troféus</p><div class="opcoes" style="grid-template-columns:repeat(2,minmax(0,1fr))">${ts.map(trofeuGanho).join('')}</div></div>`:''}
       <div class="pilha"><p class="rot">Leituras</p><ul class="atos">${historico(p.id,12)}</ul></div>`};
+  },
+  avatar(f){
+    const p = pessoa(EU);
+    return {t:'Seu avatar', c:`<div class="vitrine"><div class="trofeu">${bolinha(p,f.bicho,'gg')}</div></div>
+      <div class="opcoes quatro bichos" role="group" aria-label="Avatares">${Object.entries(AVATARES).map(([k,o]) => `<button data-a="bicho" data-v="${k}" aria-pressed="${f.bicho===k}">${bolinha(p,k)}${o[0]}</button>`).join('')}</div>${bt('bicho','Usar só a inicial','texto largo','',`aria-pressed="${!f.bicho}"`)}<p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarAvatar','Salvar avatar','vinho largo')};
   },
   foto(f){ const l = S.leituras.find(x => x.id === f.id); return {t:`${esc(pessoa(l.quem).nome)}, ${dia(l.dia)}`, c:`<img src="${esc(l.fotoLocal || Dados.foto(l.foto) || '')}" alt="Foto da leitura" style="width:100%;border-radius:10px">`}; },
   anular(f){
@@ -614,6 +622,8 @@ const acoes = {
   admTroca: v => pede('definir_admin',{p_grupo:S.grupo.id, p_pessoa:v, p_admin:!pessoa(v).admin}),
   remover(v){ const n = esc(pessoa(v).nome); abre('confirma',{t:`Remover ${n}`, texto:`${n} deixa de ver o grupo e sai da colocação. O link de convite também muda, para o antigo não servir de volta.`, botao:'Remover', faz:() => pede('remover_pessoa',{p_grupo:S.grupo.id, p_pessoa:v},() => { ui.pilha.pop(); avisa(`${pessoa(v).nome} saiu do grupo`); })}); },
   sairGrupo(){ const so = ativos().length === 1; abre('confirma',{t:'Sair do grupo', texto:so ? 'Você é a última pessoa aqui. Ao sair, ninguém mais abre este grupo.' : `Você deixa de ver ${esc(S.grupo.nome)}. ${euCriador() ? 'Outra pessoa passa a escolher os admins. ' : ''}Se voltar com um convite, seus pontos continuam lá.`, botao:'Sair do grupo', faz:() => pede('sair_do_grupo',{p_grupo:S.grupo.id},() => { fecha(); ir('grupo'); })}); },
+  avatar: () => abre('avatar',{bicho:bichoDe(EU)}), bicho(v){ folhaAtual().bicho = v || null; pintaFolha(); },
+  salvarAvatar(){ const v = folhaAtual().bicho; return pede('salvar_avatar',{p_avatar:v},() => { ui.pilha.pop(); avisa(v ? `Avatar salvo: ${AVATARES[v][0].toLowerCase()}` : 'Voltou para a inicial'); }); },
   nomeGrupo: () => abre('nome',{grupo:true, nome:S.grupo.nome}), meuNome: () => abre('nome',{nome:S.grupo ? pessoa(EU).nome : ''}),
   salvarNome(){ const f = folhaAtual(), n = (f.nome||'').trim(); if (!n) return erroNaFolha('Escreva um nome.'); return pede(f.grupo ? 'renomear_grupo' : 'salvar_perfil', f.grupo ? {p_grupo:S.grupo.id, p_nome:n} : {p_nome:n}, () => { ui.pilha.pop(); avisa('Nome salvo'); }); },
   resultado: () => abre('resultado'),

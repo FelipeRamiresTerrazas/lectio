@@ -109,3 +109,13 @@ test('capa só de catálogo conhecido, e o mesmo código não duplica o livro', 
   assert.equal(await salva('Torto arado', 'ol:OL1M', null), ol); assert.notEqual(await salva('Torto arado', 'OL1M', null), ol);
   for (const c of ['https://outro.com/a.jpg', 'https://covers.openlibrary.org.outro.com/a.jpg', 'http://covers.openlibrary.org/a.jpg']) assert.equal(await capa(await salva('X', null, c)), null);
 });
+
+test('avatar: cada um troca só o seu, só entre os que existem, e só quem é do grupo vê', async () => {
+  const a = await db.pessoa('Vera'), b = await db.pessoa('Xico'), fora = await db.pessoa('Yara'), g = await db.grupo(a); await db.rpc(b, 'entrar_no_grupo', {p_codigo: g.codigo});
+  const {readFileSync} = await import('node:fs'), ids = Object.keys(new Function(readFileSync(new URL('../web/avatares.js', import.meta.url), 'utf8') + ';return AVATARES')()); assert.equal(ids.length, 16);
+  const ve = async q => (await db.rpc(q, 'carregar', {})).avatares;
+  assert.deepEqual(await ve(a), {}); for (const id of ids) await db.rpc(a, 'salvar_avatar', {p_avatar: id}); // todo desenho do app é aceito pelo banco
+  assert.deepEqual(await ve(a), {[a]: ids.at(-1)}); assert.deepEqual(await ve(b), {[a]: ids.at(-1)}); assert.deepEqual(await ve(fora), {});
+  await assert.rejects(db.rpc(a, 'salvar_avatar', {p_avatar: '<svg onload=1>'}), /não existe/); await assert.rejects(db.como(b, `update public.perfis set avatar = 'gato' where id = $1`, [a]), /permission denied/);
+  await db.rpc(a, 'salvar_avatar', {p_avatar: null}); assert.deepEqual(await ve(b), {});
+});

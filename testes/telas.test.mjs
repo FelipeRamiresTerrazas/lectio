@@ -203,3 +203,18 @@ test('com as notificações ainda desligadas no projeto, nada delas aparece', as
   srv.notificacoes = false; const cel = comAvisos('cedo'), id = await db.pessoa('Ugo'); await db.grupo(id); const a = await aparelho(id, {prepara: cel.prepara, memoria: {'lectio:instalarNao': 'true'}}); await a.le('Day streak'); assert.equal(a.el('avisos'), undefined);
   await a.toca('ir', 'perfil'); assert.equal(a.el('avisos'), undefined); assert.ok(a.el('instalar')); srv.notificacoes = true; assert.deepEqual(a.erros, []);
 });
+
+test('avatar: tocar no nome abre a escolha; o bicho aparece no lugar da inicial para o grupo; dá para voltar', async () => {
+  await db.relogio(new Date().toISOString()); const x = await db.pessoa('Wanda'), y = await db.pessoa('Zeca'), g = await db.grupo(x); await db.rpc(y, 'entrar_no_grupo', {p_codigo: g.codigo}); await db.livro(x, 'Quincas Borba', 200);
+  const a = await aparelho(x, {caminho: '/#perfil'}); await a.le('Escolher avatar'); assert.match(a.texto('#tela h1'), /Wanda/); assert.equal(a.d.querySelector('.topo .avatar').textContent, 'W');
+  await a.toca('avatar'); await a.le('Seu avatar', '#folha'); assert.equal(a.d.querySelectorAll('.bichos button').length, 16); assert.equal(a.el('bicho', '').getAttribute('aria-pressed'), 'true');
+  await a.toca('bicho', 'capivara'); assert.equal(a.el('bicho', 'capivara').getAttribute('aria-pressed'), 'true'); await a.toca('salvarAvatar'); await a.le('Avatar salvo: capivara'); await a.le('Trocar avatar', '#tela'); assert.ok(a.d.querySelector('.topo .avatar svg'));
+  const b = await aparelho(y, {caminho: '/#grupo'}); await b.le('Quincas Borba'); const linha = b.el('pessoa', x); assert.ok(linha.querySelector('.quem .avatar svg')); assert.ok(linha.querySelector('.quem .capa')); await b.toca('pessoa', x); assert.ok(b.d.querySelector('#folha .avatar.g svg')); assert.equal(b.el('avatar'), undefined); await b.toca('fechar');
+  await b.toca('pessoa', y); await b.toca('avatar'); await b.le('Seu avatar', '#folha'); await b.toca('fechar'); // o próprio nome, na colocação
+  await a.toca('avatar'); await a.toca('bicho', ''); await a.toca('salvarAvatar'); await a.le('Voltou para a inicial'); assert.equal(a.d.querySelector('.topo .avatar').textContent, 'W'); assert.deepEqual([...a.erros, ...b.erros], []);
+});
+
+test('avatar: enquanto o banco não tem a novidade, fica tudo como antes', async () => {
+  const id = await db.pessoa('Abel'); await db.grupo(id); const antes = await db.rpc(id, 'carregar', {}); delete antes.avatares;
+  const a = await aparelho(id, {caminho: '/#perfil', prepara: w => { const f = w.fetch; w.fetch = async (u, o) => String(u?.url || u).includes('/rpc/carregar') ? new Response(JSON.stringify(antes), {headers: {'content-type': 'application/json'}}) : f(u, o); }}); await a.le('Abel'); assert.equal(a.el('avatar'), undefined); assert.equal(a.d.querySelector('.topo .avatar').textContent, 'A'); assert.deepEqual(a.erros, []);
+});

@@ -3,6 +3,7 @@
 App web de desafio de leitura entre amigos, instalável no iPhone e no Android.
 
 - `web/`: o que vai para a hospedagem. HTML, CSS e JavaScript sem etapa de compilação. `config.js` tem o endereço e a chave pública do Supabase.
+- `web/avatares.js`: os 16 avatares, desenhos próprios. Um avatar novo precisa entrar também na lista do banco (`perfis_avatar_conhecido`).
 - `supabase/migrations/`: tabelas, regras de acesso e cálculo dos pontos. Leitura por RLS; gravação só por função, que confere quem pede.
 - `supabase/functions/buscar-livros/`: busca no Google Books quando há a chave (segredo `GOOGLE_BOOKS_KEY`) e, sem ela ou se o Google falhar, no Open Library, que é aberto e pede uso leve: só buscas feitas por pessoas.
 - `supabase/functions/avisar/`: envia as notificações (Web Push) quando alguém registra uma leitura. O banco decide quem recebe: só o grupo, nunca quem leu, no máximo uma por hora de cada pessoa e só leitura de hoje. O par de chaves nasce na função e fica no cofre do Supabase (Vault), nunca aqui.
