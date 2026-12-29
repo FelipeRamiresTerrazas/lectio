@@ -198,6 +198,16 @@ test('esqueci a senha: com envio troca pelo link; sem envio a tela diz que não 
   assert.deepEqual([...a.erros, ...b.erros, ...c.erros, ...d.erros], []);
 });
 
+test('erros: e-mail que não sai, servidor com problema e falta de internet têm avisos diferentes', async () => {
+  modoServidor({remetente: true}); srv.emails.length = 0; const a = await aparelho(null); await a.envia({eNome: 'Caio', eEmail: 'caio@exemplo.com', eSenha: '12345678'}); await a.le('não conseguiu mandar o e-mail agora', '#erroE'); assert.ok(!/internet/i.test(a.texto('#erroE'))); assert.equal(a.d.querySelector('#eNome').value, 'Caio');
+  modoServidor({remetente: false}); await a.envia({eSenha: '12345678'}); await a.le('Confirme seu e-mail'); srv.remetente = true; await a.toca('reenviar'); await a.le('não conseguiu mandar o e-mail', '#erroE');
+  await a.toca('modoE', 'entrar'); await a.toca('modoE', 'esqueci'); await a.envia({eEmail: 'caio@exemplo.com'}); await a.le('não conseguiu mandar o e-mail', '#erroE'); srv.remetente = false;
+  const b = await aparelho(null); srv.falha = true; await b.envia({eNome: 'Bia', eEmail: 'bia@exemplo.com', eSenha: '12345678'}); await b.le('Não é a sua internet', '#erroE'); srv.falha = false; srv.caiu = true; await b.envia({eSenha: '12345678'}); await b.le('Confira a internet', '#erroE'); srv.caiu = false;
+  // Com a conta aberta: a leitura espera no aparelho e sobe quando o servidor volta
+  await db.relogio(sp(HOJE)); const x = await db.pessoa('Iris'); await db.grupo(x); await db.livro(x, 'Til', 100); const c = await aparelho(x); await c.le('Til', '.cartao'); srv.falha = 'banco'; await c.toca('registrar'); await c.le('1 leitura guardada aqui'); srv.falha = false; assert.equal((await db.sql('select 1 from public.leituras where pessoa = $1', [x])).length, 0);
+  const d = await aparelho(x, {memoria: c.memoria()}); await espera(async () => (await db.sql('select 1 from public.leituras where pessoa = $1', [x])).length === 1, 'subir a leitura guardada'); srv.falha = 'banco'; const e = await aparelho(x, {memoria: d.memoria()}); await e.le('Paginatim não respondeu: você vê a última cópia'); srv.falha = false;
+});
+
 test('entrada: erros claros, campos para o gerenciador de senhas e Google desligado', async () => {
   modoServidor({google: false, envia: false}); const a = await aparelho(null); await a.le('Crie uma senha'); const e = id => a.d.querySelector(id), erro = () => a.texto('#erroE');
   assert.deepEqual(['#eNome', '#eEmail', '#eSenha'].map(i => e(i).autocomplete), ['name', 'username', 'new-password']); assert.equal(e('#eEmail').type, 'email');

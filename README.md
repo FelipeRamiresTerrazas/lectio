@@ -36,12 +36,12 @@ Bloquear esconde frases, comentários e fotos nos dois sentidos; nome, pontos e 
 Conta com e-mail e senha, ou Google. O nome digitado no cadastro vira o nome no grupo. O mesmo e-mail nas duas entradas cai na mesma conta.
 O app pergunta ao Supabase se o Google está ligado e avisa quando não está. Funciona com "Confirm email" ligado ou desligado, mas:
 - sem remetente próprio (Authentication > Emails > SMTP), o Supabase só manda e-mail para a equipe do projeto. Com a confirmação ligada, ninguém mais consegue criar conta por e-mail; com ela desligada, qualquer pessoa cria conta com um e-mail que não é dela.
-- com o remetente configurado, passe `enviaEmail` para `true` em `web/config.js` para liberar o "Esqueci minha senha".
+- com o remetente configurado, `enviaEmail: true` em `web/config.js` libera o "Esqueci minha senha". Se o envio for desligado, volte para `false`.
 - os links dos e-mails usam o fluxo implícito, para abrir em qualquer navegador: no iPhone eles abrem no Safari, não no app instalado.
 
 ## Falta ligar
 1. Google: cliente OAuth com retorno em `https://nmbzotxeqwalkykrbtwl.supabase.co/auth/v1/callback`, colado em Authentication > Providers > Google.
-2. Endereço do app em Authentication > URL Configuration: `https://feliperamiresterrazas.github.io/lectio/` em Site URL e também em Redirect URLs.
+2. ~~Endereço do app em Authentication > URL Configuration~~: feito. É `https://feliperamiresterrazas.github.io/lectio/` em Site URL e também em Redirect URLs; se o endereço do app mudar, troque os dois.
 3. `GOOGLE_BOOKS_KEY` nos segredos das Edge Functions (reforço; a busca já funciona sem ela).
 
 Notificações: ligadas. Dependem da função `avisar` publicada; `notificacoes: false` em `web/config.js` esconde tudo. No iPhone, só chegam com o app na tela de início (iOS 16.4 ou mais novo).

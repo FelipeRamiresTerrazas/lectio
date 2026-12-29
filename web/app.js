@@ -90,7 +90,7 @@ const barra = (n,total) => `<span class="barra" style="display:block"><i style="
 /* ---------- peças ---------- */
 const escuro = () => modo === 'auto' ? matchMedia('(prefers-color-scheme:dark)').matches : modo === 'escuro';
 const topo = (extra = '') => { const {n,hoje} = diasDe(EU); return `<div class="topo"><span class="marca">${NOME}</span>${extra}<span class="chama ${hoje ? 'on' : ''}" role="img" aria-label="Day streak: ${plural(n,'dia seguido','dias seguidos')} lendo${hoje || !n ? '' : '. Leia hoje para continuar'}">${ic('fogo')}<b>${n}</b>${n === 1 ? 'dia' : 'dias'}</span><button class="redondo" data-a="ir" data-v="perfil" aria-label="Seu perfil e ajustes">${avatar(EU)}</button></div>`; };
-const faixa = () => { const n = S.leituras.filter(l => l.pendente).length; return n ? `<p class="faixa">${n === 1 ? '1 leitura guardada aqui' : `${n} leituras guardadas aqui`}, esperando a internet</p>` : semRede ? '<p class="faixa">Sem internet: você vê a última cópia</p>' : ''; };
+const faixa = () => { const n = S.leituras.filter(l => l.pendente).length; return n ? `<p class="faixa">${n === 1 ? '1 leitura guardada aqui' : `${n} leituras guardadas aqui`}, esperando a internet</p>` : semRede ? `<p class="faixa">${semRede === 'servidor' ? `O ${NOME} não respondeu` : 'Sem internet'}: você vê a última cópia</p>` : ''; };
 
 function semanaVisual(q){
   const seg = segunda(S.hoje), max = 2.3, alvo = 100/max, vale = ['valendo','encerrado'].includes(fase()), meta = S.desafio?.meta || 10;
@@ -595,7 +595,7 @@ const pede = (fn, args, depois) => faz(async () => { const v = await Dados.rpc(f
 async function sincroniza(calado = true){ // manda o que ficou no aparelho e atualiza a tela
   if (ocupado || estado !== 'dentro') return;
   try{ const r = await Dados.enviaFila(); await recarrega(); tudo(); fotos(); if (r.length) avisa(r[0]); mostraFim(); }
-  catch(e){ if (e.tipo === 'sessao') return foraDaConta(e.message); if (!e.tipo) console.error(e); semRede = e.tipo === 'rede'; if (S) pinta(); if (!calado) avisa(e.message); }
+  catch(e){ if (e.tipo === 'sessao') return foraDaConta(e.message); if (!e.tipo) console.error(e); semRede = e.tipo === 'rede' && (e.servidor ? 'servidor' : true); if (S) pinta(); if (!calado) avisa(e.message); }
 }
 function mostraFim(){ if (fase() === 'encerrado' && Guarda.le('visto') !== S.desafio.id && !ui.pilha.length && S.desafio.encerrado && pessoa(EU).pontos.length){ Guarda.poe('visto', S.desafio.id); abre('resultado'); } }
 function foraDaConta(m){ estado = 'entrar'; erroEntrada = m || ''; ui.pilha = []; tudo(); }
@@ -922,7 +922,7 @@ async function comeca(){
   if (voltou || erro) history.replaceState(null,'',location.pathname);
   if (link?.tipo === 'recovery'){ estado = 'entrar'; return modoEntrada('nova'); }
   if (link?.erro && !erro && !s){
-    await espiaConvite(); ent.modo = 'entrar'; return foraDaConta(link.erro === 'rede' ? 'Sem internet para abrir o link. Tente de novo quando a conexão voltar.' : 'Esse link já foi usado ou venceu. Se você já confirmou o e-mail, é só entrar.');
+    await espiaConvite(); ent.modo = 'entrar'; return foraDaConta(link.erro === 'servidor' ? `O ${NOME} não respondeu agora. Abra o link do e-mail de novo daqui a pouco.` : link.erro === 'rede' ? 'Sem internet para abrir o link. Tente de novo quando a conexão voltar.' : 'Esse link já foi usado ou venceu. Se você já confirmou o e-mail, é só entrar.');
   }
   if (!s) await espiaConvite();
   if (!s && direto === 'excluir') ent.modo = 'entrar';
@@ -937,8 +937,8 @@ async function abreApp(){ // já com a sessão aberta
   try{ recusas = await Dados.enviaFila(); await recarrega(); estado = 'dentro'; tudo(); fotos(); }
   catch(e){
     if (e.tipo === 'sessao') return foraDaConta(e.message); if (!e.tipo) console.error(e);
-    if (!S){ estado = 'parado'; erroEntrada = e.tipo === 'rede' ? `Sem internet. O ${NOME} precisa dela na primeira vez.` : e.message; return pinta(); }
-    semRede = true; return pinta();
+    if (!S){ estado = 'parado'; erroEntrada = e.tipo === 'rede' && !e.servidor ? `Sem internet. O ${NOME} precisa dela na primeira vez.` : e.message; return pinta(); }
+    semRede = e.servidor ? 'servidor' : true; return pinta();
   }
   if (window.LECTIO.notificacoes) Avisos.acerta().then(() => { if (estado === 'dentro' && !ui.pilha.length) pinta(); if (Avisos.situacao() === 'desligados') Avisos.chave().catch(() => {}); }).catch(() => {}); // a chave já fica à mão para o toque
   if (recusas.length) avisa(recusas[0]);

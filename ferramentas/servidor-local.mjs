@@ -22,13 +22,14 @@ export async function sobe(db, porta = 0){
     // entrada: google ligado?, confirmação de e-mail desligada?, envia para qualquer endereço?; contas e e-mails enviados
     google: true, autoconfirma: false, envia: true, contas: new Map(), emails: [], avisos: [], notificacoes: true};
   const recusa = (s, code, extra) => Object.assign(new Error(code), {conta: s, corpo: {code: s, error_code: code, msg: code, ...extra}});
-  function manda_email(email, tipo, id, volta){ if (!est.envia) throw recusa(400, 'email_address_not_authorized'); const x = sessaoDe(id, email); est.emails.push({email, tipo, link: `${volta}#access_token=${x.access_token}&expires_in=3600&refresh_token=${x.refresh_token}&token_type=bearer&type=${tipo}`}); }
+  function manda_email(email, tipo, id, volta){ if (est.remetente) throw recusa(500, 'unexpected_failure', {msg: tipo === 'signup' ? 'Error sending confirmation email' : 'Error sending recovery email'}); if (!est.envia) throw recusa(400, 'email_address_not_authorized'); const x = sessaoDe(id, email); est.emails.push({email, tipo, link: `${volta}#access_token=${x.access_token}&expires_in=3600&refresh_token=${x.refresh_token}&token_type=bearer&type=${tipo}`}); }
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x'), partes = []; for await (const p of req) partes.push(p);
     const corpo = Buffer.concat(partes), manda = (s, o) => { res.writeHead(s, {'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'}); res.end(o === undefined ? '' : JSON.stringify(o)); };
     if (req.method === 'OPTIONS') return manda(200, {});
     const api = /^\/(rest|auth|storage|functions)\/v1\/(.*)/.exec(u.pathname);
     if (est.caiu && api) return req.socket.destroy();
+    if (est.falha && api) return est.falha === 'banco' ? manda(503, {code: 'PGRST002', message: 'Could not query the database for the schema cache. Retrying.'}) : manda(500, {});
     let eu = null; try{ eu = JSON.parse(Buffer.from((req.headers.authorization || '').split('.')[1], 'base64url')).sub; }catch{}
     try{
       if (!api){

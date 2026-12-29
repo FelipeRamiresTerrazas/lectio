@@ -18,11 +18,14 @@ const Dados = (() => {
   const porLink = supabase.createClient(window.LECTIO.url, window.LECTIO.chave, {auth: {flowType: 'implicit', storageKey: 'lectio:link', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false}});
   let sessao = null, ajustes = null;
 
-  // Três tipos de erro: regra (o banco recusou e diz por quê), sessão (precisa entrar de novo) e rede (tentar depois).
+  // Três tipos de erro: regra (o banco recusou e diz por quê), sessão (precisa entrar de novo) e rede (tentar depois). Em "rede", "servidor" diz que a
+  // internet está boa e foi o servidor que falhou: a leitura fica guardada do mesmo jeito, mas a tela não manda a pessoa conferir a internet.
+  const FORA = `O ${NOME} não respondeu agora. Não é a sua internet. Tente de novo daqui a pouco.`;
   function traduz(e){
     const x = new Error(e.message || 'Algo deu errado.');
     if (e.code === 'P0001') x.tipo = 'regra';
     else if (/^(PGRST30\d|42501)$/.test(e.code) || e.status === 401 || e.name === 'AuthSessionMissingError') x.tipo = 'sessao', x.message = 'Sua sessão terminou. Entre de novo.';
+    else if (e.status > 500 || e.status === 500 && !e.code) x.tipo = 'rede', x.servidor = true, x.message = FORA, console.error(e);
     else if (e.code) x.tipo = 'regra', x.message = 'Não deu para salvar. Confira os dados e tente de novo.', console.error(e);
     else x.tipo = 'rede', x.message = 'Sem internet agora. Tente de novo quando a conexão voltar.';
     return x;
@@ -42,6 +45,8 @@ const Dados = (() => {
     const x = new Error(CONTA[e.code]); x.tipo = 'regra'; x.codigo = e.code;
     if (e.code === 'weak_password') x.message = e.reasons?.includes('pwned') ? 'Essa senha já apareceu em vazamentos. Escolha outra.' : 'Senha fraca. Use mais letras, números e símbolos.';
     else if (x.message) return x;
+    else if (/sending .*mail/i.test(e.message)) x.message = `O ${NOME} não conseguiu mandar o e-mail agora. Tente de novo mais tarde ou avise quem cuida do seu grupo.`, console.error(e); // recusa do remetente
+    else if (e.status >= 500) x.servidor = true, x.message = FORA, console.error(e);
     else if (e.name === 'AuthRetryableFetchError' || !e.status) x.tipo = 'rede', x.message = `Não deu para falar com o ${NOME}. Confira a internet e tente de novo.`;
     else if (e.name === 'AuthSessionMissingError' || e.status === 401 || e.status === 403) x.message = 'Esse link não vale mais. Peça outro.';
     else x.message = 'Não deu certo agora. Tente de novo daqui a pouco.', console.error(e);
@@ -148,7 +153,7 @@ const Dados = (() => {
     async abreLink(){
       const v = VOLTA; VOLTA = null; if (!v) return null;
       if (!v.access_token) return {erro: v.error_code || v.error};
-      try{ await adota(v); return {tipo: v.type}; }catch(e){ return {erro: e.tipo === 'rede' ? 'rede' : 'link'}; }
+      try{ await adota(v); return {tipo: v.type}; }catch(e){ return {erro: e.servidor ? 'servidor' : e.tipo === 'rede' ? 'rede' : 'link'}; }
     },
     async inicia(){ const {data} = await sb.auth.getSession(); sessao = data.session || Guarda.le('sessao'); /* sem internet e com a sessão vencida, segue com a guardada */ sb.auth.onAuthStateChange((ev, s) => { if (s || ev === 'SIGNED_OUT') sessao = s; }); return sessao; },
     async criaConta(nome, email, password){
@@ -169,7 +174,7 @@ const Dados = (() => {
     // Sem volta: apaga no servidor e só então limpa o aparelho. As fotos saem primeiro; se algo falhar, a conta continua.
     async excluiConta(){
       const {data, error} = await sb.functions.invoke('excluir-conta', {body: {confirmo: 'EXCLUIR'}}).catch(e => ({error: e}));
-      if (error || !data?.ok) throw Object.assign(new Error('Não deu para excluir agora. Sua conta continua aqui. Confira a internet e tente de novo.'), {tipo: 'regra'});
+      if (error || !data?.ok) throw Object.assign(new Error('Não deu para excluir agora. Sua conta continua aqui. Tente de novo daqui a pouco.'), {tipo: 'regra'});
       gravaFila([]); await (await Avisos.inscricao().catch(() => null))?.unsubscribe().catch(() => {}); Avisos.ligados = false;
       await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite', 'conviteOk', 'conta', 'avisos', 'visto']) Guarda.poe(k, null); sessao = null;
     },
