@@ -132,6 +132,12 @@ textarea{resize:vertical;min-height:84px}
 .opcoes.bichos button{font-size:13px;padding-inline:0}.bichos .avatar{width:56px;height:56px}
 .opcoes.quatro{grid-template-columns:repeat(4,minmax(0,1fr))}.opcoes.cinco{grid-template-columns:repeat(5,minmax(0,1fr))}.opcoes.cinco button{font-size:13px}
 
+/* post */
+.previa{display:grid;place-items:center}.previa canvas{display:block;height:auto;max-width:100%;border-radius:10px;box-shadow:0 6px 24px #0006}
+.previa .story{width:min(29dvh,270px);aspect-ratio:9/16}.previa .vertical{width:min(37dvh,336px);aspect-ratio:4/5}.previa .quadrado{width:min(40dvh,340px);aspect-ratio:1}
+.fundos button{flex:none;padding:3px;border-radius:13px;border:2.5px solid transparent}.fundos img{display:block;border-radius:8px}.fundos [aria-pressed=true]{border-color:var(--vinho)}
+.seg [aria-pressed=true] small{color:inherit}
+
 /* folha */
 dialog{border:0;padding:0;color:inherit;background:var(--folha);width:100%;max-width:none;max-height:92dvh;margin:auto 0 0;border-radius:18px 18px 0 0;overflow:hidden}
 dialog[open]{display:flex;flex-direction:column}

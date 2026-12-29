@@ -218,3 +218,30 @@ test('avatar: enquanto o banco não tem a novidade, fica tudo como antes', async
   const id = await db.pessoa('Abel'); await db.grupo(id); const antes = await db.rpc(id, 'carregar', {}); delete antes.avatares;
   const a = await aparelho(id, {caminho: '/#perfil', prepara: w => { const f = w.fetch; w.fetch = async (u, o) => String(u?.url || u).includes('/rpc/carregar') ? new Response(JSON.stringify(antes), {headers: {'content-type': 'application/json'}}) : f(u, o); }}); await a.le('Abel'); assert.equal(a.el('avatar'), undefined); assert.equal(a.d.querySelector('.topo .avatar').textContent, 'A'); assert.deepEqual(a.erros, []);
 });
+
+/* ---------- post para as redes ---------- */
+// O jsdom não desenha: aqui a tela de pintura é de mentira e anota os textos. A aparência é vista à parte.
+const comPost = (envia = true) => { const p = {textos: [], enviados: [], baixados: []}; p.prepara = w => {
+  const ctx = new Proxy({font: '', fillStyle: ''}, {get: (o, k) => k === 'measureText' ? s => ({width: [...s].length * (Number(/([\d.]+)px/.exec(o.font)?.[1]) || 10) * .5}) : k === 'fillText' ? s => p.textos.push(s) : k === 'createLinearGradient' ? () => ({addColorStop(){}}) : k in o ? o[k] : () => {}, set: (o, k, v) => (o[k] = v, true)});
+  const C = w.HTMLCanvasElement.prototype; C.getContext = () => ctx; C.toDataURL = () => 'data:image/png;base64,AA=='; C.toBlob = function(f){ p.medida = [this.width, this.height]; f(new w.Blob([p.textos.join('|')], {type: 'image/png'})); };
+  if (envia){ w.navigator.canShare = d => d.files?.length > 0; w.navigator.share = async d => { p.enviados.push(d); if (p.falha) throw Object.assign(new Error('x'), {name: p.falha}); }; }
+  w.URL.createObjectURL = f => { p.baixados.push(f.name); return 'blob:x'; }; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function(){ if (!this.download) assert.fail('link inesperado'); };
+}; return p; };
+
+test('post: sai do registro da leitura com a frase, sem mandar nada ao servidor nem ao mural', async () => {
+  await db.relogio(new Date().toISOString()); const x = await db.pessoa('Bento'), g = await db.grupo(x), l = await db.livro(x, 'Memórias Póstumas de Brás Cubas', 200); assert.ok(g && l);
+  const p = comPost(), a = await aparelho(x, {prepara: p.prepara}); await a.le('Memórias'); await a.toca('ler'); await a.toca('lerSoma', '10'); await a.toca('postDaLeitura'); await a.le('Criar post', '#fTitulo'); assert.equal(a.d.querySelectorAll('.fundos button').length, 8);
+  p.textos.length = 0; a.escreve('#postFrase', '"Ao verme que primeiro roeu"'); assert.ok(a.el('postEnviar').disabled); await espera(() => !a.el('postEnviar').disabled, 'imagem pronta'); assert.equal(p.textos.filter(t => t !== 'Lectio').slice(0, 9).join(' ').includes('“Ao verme que primeiro roeu”'), true); assert.ok(p.textos.includes('Lectio')); assert.ok(!p.textos.some(t => /hoje|streak/i.test(t)));
+  assert.deepEqual(p.medida, [1080, 1920]); await a.toca('postTamanho', 'quadrado'); await espera(() => p.medida[1] === 1080 && !a.el('postEnviar').disabled); await a.toca('postFundo', 'mar'); p.textos.length = 0; await a.toca('postVer', 'verPaginas'); await a.toca('postVer', 'verStreak'); await espera(() => p.textos.includes('10 páginas hoje · Day streak 1'), 'extras'); await espera(() => !a.el('postEnviar').disabled);
+  await a.toca('postEnviar'); assert.equal(p.enviados.length, 1); assert.deepEqual(Object.keys(p.enviados[0]), ['files']); assert.equal(p.enviados[0].files[0].name, 'lectio-memorias-postumas-de-bras-cubas.png'); assert.equal(p.enviados[0].files[0].type, 'image/png');
+  p.falha = 'AbortError'; await a.toca('postEnviar'); assert.ok(!a.texto('#aviso').includes('Não deu')); await a.toca('postBaixar'); assert.equal(p.baixados.length, 1);
+  await a.toca('voltar'); await a.le('Registrar leitura', '#fTitulo'); assert.equal(a.d.querySelector('#trechoLer').value, ''); await a.toca('salvarLer'); await a.le('Criar post com uma frase', '#folha'); assert.equal((await db.sql('select 1 from public.trechos where pessoa = $1', [x])).length, 0); // a frase não foi ao mural
+  await a.toca('postPronto'); assert.match(a.d.querySelector('#postFrase').value, /Ao verme/); assert.equal(a.el('postFundo', 'mar').getAttribute('aria-pressed'), 'true'); assert.equal(a.el('postTamanho', 'quadrado').getAttribute('aria-pressed'), 'true'); await a.le('Mostrar 10 páginas de hoje', '#folha'); assert.deepEqual(a.erros, []);
+});
+
+test('post: do meu trecho no mural, frase longa cortada com aviso, e sem envio de arquivo só dá para baixar', async () => {
+  await db.relogio(new Date().toISOString()); const x = await db.pessoa('Cora'), y = await db.pessoa('Davi'), g = await db.grupo(x); await db.rpc(y, 'entrar_no_grupo', {p_codigo: g.codigo}); const l = await db.livro(x, 'Vidas', 100), m = await db.livro(y, 'Outro', 100);
+  const {randomUUID} = await import('node:crypto'); for (const [q, b, t] of [[x, l, 'palavra '.repeat(70).trim()], [y, m, 'trecho do Davi']]) await db.rpc(q, 'publicar_trecho', {p_id: randomUUID(), p_grupo: g.g, p_livro: b, p_trecho: t, p_pagina: 1});
+  const p = comPost(false), a = await aparelho(x, {caminho: '/#mural', prepara: p.prepara}); await a.le('trecho do Davi'); assert.equal(a.d.querySelectorAll('[data-a=postDoMural]').length, 1); await a.toca('postDoMural'); await a.le('No post entram as primeiras 320', '#folha'); assert.equal(a.el('postEnviar'), undefined);
+  await espera(() => !a.el('postBaixar').disabled); assert.ok(p.textos.some(t => t.endsWith('…”'))); await a.toca('postBaixar'); assert.deepEqual(p.baixados, ['lectio-vidas.png']); p.textos.length = 0; a.escreve('#postFrase', ''); await espera(() => p.textos.includes('Estou lendo')); assert.deepEqual(a.erros, []);
+});

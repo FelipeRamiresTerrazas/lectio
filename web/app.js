@@ -258,7 +258,7 @@ function postHtml(p){
   const b = livro(p.livro), meu = p.gostei.includes(EU), pode = p.quem === EU || euAdmin();
   return `<article class="post"><div class="linhaflex">${avatar(p.quem)}<div class="cresce"><b>${esc(pessoa(p.quem).nome)}</b><br><small>${dia(p.dia)}, ${esc(b.titulo)}${p.pag?`, p. ${p.pag}`:''}</small></div>${capa(b,34)}</div>
   <blockquote class="trecho"><mark>${esc(p.trecho)}</mark></blockquote>${p.texto?`<p>${esc(p.texto)}</p>`:''}
-  <div class="acoes"><button class="bt" data-a="gostar" data-v="${p.id}" aria-pressed="${meu}" aria-label="Marcar trecho, ${p.gostei.length} marcaram">${ic('marca')}${p.gostei.length||'Marcar'}</button>${bt('comentar',`${ic('mural')}${p.com.length ? plural(p.com.length,'comentário','comentários') : 'Comentar'}`,'',p.id)}${pode ? bt('apagarPost','Apagar','',p.id) : ''}</div>
+  <div class="acoes"><button class="bt" data-a="gostar" data-v="${p.id}" aria-pressed="${meu}" aria-label="Marcar trecho, ${p.gostei.length} marcaram">${ic('marca')}${p.gostei.length||'Marcar'}</button>${bt('comentar',`${ic('mural')}${p.com.length ? plural(p.com.length,'comentário','comentários') : 'Comentar'}`,'',p.id)}${p.quem === EU ? bt('postDoMural','Criar post','',p.id) : ''}${pode ? bt('apagarPost','Apagar','',p.id) : ''}</div>
   ${p.com.slice(-2).map(c => `<div class="fala"><b>${esc(pessoa(c.quem).nome)}</b><p>${esc(c.texto)}</p></div>`).join('')}</article>`;
 }
 
@@ -301,14 +301,16 @@ const folhas = {
       <div class="chips" style="justify-content:center">${[5,10,20].map(n => `<button class="chip" data-a="lerSoma" data-v="${n}">+${n}</button>`).join('')}<button class="chip" data-a="lerFim">Terminei o livro</button></div></div>
       <div id="contaLer" class="bloco" aria-live="polite">${contaHtml(f)}</div>
       <div class="pilha">${f.foto ? `<div class="linhaflex"><img src="${f.foto}" alt="Foto escolhida" style="width:72px;border-radius:8px">${bt('tirarFoto','Remover foto','texto')}</div>` : `<label class="bt fino largo" for="foto" style="display:flex">${ic('foto')}Adicionar uma foto (opcional)</label><input type="file" id="foto" accept="image/*" style="position:absolute;opacity:0;width:1px;height:1px">`}</div>
-      ${S.grupo ? `<div class="pilha"><label for="trechoLer">Um trecho para o mural (opcional)</label><textarea id="trechoLer" data-i="campo" data-c="trecho" maxlength="600">${esc(f.trecho||'')}</textarea></div>` : ''}`,
+      ${S.grupo ? `<div class="pilha"><label for="trechoLer">Um trecho para o mural (opcional)</label><textarea id="trechoLer" data-i="campo" data-c="trecho" maxlength="600">${esc(f.trecho||'')}</textarea></div>` : ''}
+      ${bt('postDaLeitura',`${ic('envia')}Criar post com uma frase`,'fino largo')}`,
       p: bt('salvarLer','Salvar leitura','vinho largo','',c.lidas>0?'':'disabled')};
   },
   pronto(f){
     const d = S.desafio;
     return {t:f.titulo, c:`${f.valendo ? `<div class="vitrine"><div class="linhaflex" style="gap:18px;align-items:end"><p style="font:72px/.9 var(--t)">${f.pts}</p><p>${f.pts===1?'ponto':'pontos'} no desafio<br><small>${f.ganho ? '+1 com a leitura de agora' : f.porque}</small></p></div></div><p>${f.lugar}</p>` : `<p>${f.porque}</p>`}
       ${f.fim?`<div class="linhaflex">${capa(livro(f.fim),56)}<p>Você terminou <b>${esc(livro(f.fim).titulo)}</b>, que foi para a lista “Terminei”.</p></div>`:''}
-      ${f.valendo && f.falta>0?`<p class="fraco">${falta(f.falta,'página','páginas')} para a meta de ${d.meta}. Outra sessão hoje soma com esta.</p>`:''}`, p:f.valendo ? `${bt('irFechar','Ver colocação','vinho largo','grupo')}${bt('fechar','Fechar','texto largo')}` : bt('fechar','Fechar','vinho largo')};
+      ${f.valendo && f.falta>0?`<p class="fraco">${falta(f.falta,'página','páginas')} para a meta de ${d.meta}. Outra sessão hoje soma com esta.</p>`:''}
+      ${f.livro ? bt('postPronto',`${ic('envia')}Criar post com uma frase`,'fino largo') : ''}`, p:f.valendo ? `${bt('irFechar','Ver colocação','vinho largo','grupo')}${bt('fechar','Fechar','texto largo')}` : bt('fechar','Fechar','vinho largo')};
   },
   livro(f){
     const b = f.novo || livro(f.id), n = f.novo ? 0 : progresso(b.id), total = f.novo ? b.paginas : paginasDe(b.id), k = f.novo ? null : listaDe(b.id);
@@ -332,6 +334,16 @@ const folhas = {
       ${b ? `<div class="pilha"><p class="rot">Lendo agora</p><div class="livro">${capa(b,72)}<div><h3>${esc(b.titulo)}</h3><small>${esc(b.autor)}</small>${barra(p.pag,p.total)}<small>página ${p.pag} de ${p.total}</small></div></div></div>` : ''}
       ${ts.length?`<div class="pilha"><p class="rot">Troféus</p><div class="opcoes" style="grid-template-columns:repeat(2,minmax(0,1fr))">${ts.map(trofeuGanho).join('')}</div></div>`:''}
       <div class="pilha"><p class="rot">Leituras</p><ul class="atos">${historico(p.id,12)}</ul></div>`};
+  },
+  criarPost(f){
+    const b = livro(f.livro), {dias,hoje} = numerosPost(f);
+    return {t:'Criar post', c:`<div class="vitrine previa"><canvas id="postTela" class="${f.tamanho}" role="img"></canvas></div>
+      <div class="abas fundos" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Fundo">${Object.entries(Post.FUNDOS).map(([k,o]) => `<button data-a="postFundo" data-v="${k}" aria-pressed="${f.fundo===k}" aria-label="${o[0]}"><img src="${miniFundo(k)}" alt="" width="66" height="66"></button>`).join('')}</div>
+      <div class="seg" role="group" aria-label="Tamanho">${Object.entries(Post.TAMANHOS).map(([k,o]) => `<button data-a="postTamanho" data-v="${k}" aria-pressed="${f.tamanho===k}">${o[0]}<br><small>${o[1]}</small></button>`).join('')}</div>
+      <div class="pilha"><label for="postFrase">Frase do livro</label><textarea id="postFrase" data-i="postFrase" maxlength="${Math.max(Post.LIMITE, f.frase.length)}" placeholder="Escreva ou cole uma frase. Sem ela, o post mostra só o livro.">${esc(f.frase)}</textarea><small id="postConta" aria-live="polite">${contaPost(f)}</small></div>
+      <div>${hoje ? `<button class="chave" role="switch" aria-checked="${f.verPaginas}" data-a="postVer" data-v="verPaginas"><span>Mostrar ${plural(hoje,'página','páginas')} de hoje</span></button>` : ''}${dias ? `<button class="chave" role="switch" aria-checked="${f.verStreak}" data-a="postVer" data-v="verStreak"><span>Mostrar Day streak ${dias}</span></button>` : ''}</div>
+      <p class="fraco">${esc(b.titulo)}${b.autor ? `, ${esc(b.autor)}` : ''}. O post não vai para o mural, e a imagem é feita no seu aparelho.</p>`,
+      p:podeEnviarImagem() ? `${bt('postEnviar',`${ic('envia')}Compartilhar`,'vinho largo','',postPronto?'':'disabled')}${bt('postBaixar','Baixar imagem','texto largo','',postPronto?'':'disabled')}` : bt('postBaixar','Baixar imagem','vinho largo','',postPronto?'':'disabled')};
   },
   avatar(f){
     const p = pessoa(EU);
@@ -437,6 +449,26 @@ function volta(g){
   e?.focus({preventScroll:true}); if (e && g.s) try{ e.setSelectionRange(...g.s); }catch{}
 }
 const folhaAtual = () => ui.pilha.at(-1);
+/* ---------- post para as redes ---------- */
+// A imagem fica pronta antes do toque em "Compartilhar": os navegadores só abrem o envio no instante do toque.
+let postPronto = null, vezPost = 0;
+const minis = {}, miniFundo = k => minis[k] ||= Post.miniatura(k);
+const podeEnviarImagem = () => { try{ return !!navigator.canShare?.({files:[new File([new Uint8Array(1)], 'lectio.png', {type:'image/png'})]}); }catch{ return false; } };
+// Páginas de hoje e Day streak, contando também a leitura que ainda está sendo preenchida.
+function numerosPost(f){ const d = diasDe(EU), hoje = S.leituras.reduce((n,l) => n + (l.quem === EU && l.dia === S.hoje && !l.anulada ? l.paginas : 0), 0) + (f.lidas||0); return {hoje, dias:d.n + (!d.hoje && f.lidas > 0 ? 1 : 0)}; }
+const contaPost = f => { const n = [...Post.limpa(f.frase)].length; return n > Post.LIMITE ? `A frase tem ${n} letras. No post entram as primeiras ${Post.LIMITE}.` : `${n} de ${Post.LIMITE} letras`; };
+async function montaPost(f){
+  const vez = ++vezPost, botoes = v => { for (const b of document.querySelectorAll('#folha .fpe button')) b.disabled = v; }; postPronto = null; botoes(true);
+  await Post.fontes(); const tela = $('#postTela'); if (vez !== vezPost || folhaAtual() !== f || !tela) return;
+  const b = livro(f.livro), {hoje,dias} = numerosPost(f), extra = [f.verPaginas && hoje ? `${pgs(hoje)} hoje` : '', f.verStreak && dias ? `Day streak ${dias}` : ''].filter(Boolean).join(' · ');
+  tela.setAttribute('aria-label', `Prévia do post: ${Post.corta(Post.limpa(f.frase)) || 'Estou lendo'}. ${b.titulo}${b.autor ? `, ${b.autor}` : ''}.${extra ? ` ${extra}.` : ''}`);
+  if (!Post.desenha(tela, {frase:f.frase, titulo:b.titulo, autor:b.autor, extra, fundo:f.fundo, tamanho:f.tamanho})) return avisa('Este navegador não consegue montar a imagem');
+  const png = await new Promise(ok => tela.toBlob(ok, 'image/png')); if (vez !== vezPost || !png) return;
+  postPronto = new File([png], `lectio-${limpa(b.titulo).replace(/[^a-z0-9]+/g,'-').slice(0,40).replace(/^-|-$/g,'') || 'post'}.png`, {type:'image/png'}); botoes(false);
+}
+function abrePost(d){ const g = Guarda.le('post') || {}; abre('criarPost', {fundo:Post.FUNDOS[g.fundo] ? g.fundo : 'purpura', tamanho:Post.TAMANHOS[g.tamanho] ? g.tamanho : 'story', verPaginas:false, verStreak:false, ...d, frase:d.frase || ''}); }
+let esperaPost = 0;
+
 let tipoAntes = null;
 function pintaFolha(){
   const dlg = $('#folha'), f = folhaAtual();
@@ -450,7 +482,7 @@ function pintaFolha(){
   if (nota.classList.contains('on')) dlg.append(nota);
   dlg.querySelector('.fcorpo').scrollTop = rolagem;
   if (g) volta(g); else $('#fTitulo').focus({preventScroll:true});
-  tipoAntes = f;
+  tipoAntes = f; if (f.tipo === 'criarPost') montaPost(f);
 }
 function tudo(){ aplicaModo(); pinta(); pintaFolha(); }
 function aplicaModo(){ document.documentElement.style.colorScheme = modo === 'auto' ? '' : modo === 'escuro' ? 'dark' : 'light'; }
@@ -496,6 +528,8 @@ async function olhaConvite(codigo){
 async function meuLivro(b){ return b.id && b.meu ? b.id : Dados.rpc('salvar_livro', {p_titulo:b.titulo, p_autor:b.autor || '', p_google_id:b.google_id || b.google || null, p_capa_url:b.capa || null}); }
 const inteiro = v => /^\s*\d+\s*$/.test(String(v ?? '')) ? Number(v) : NaN;
 
+const guardaPost = () => { const f = folhaAtual(); Guarda.poe('post', {fundo:f.fundo, tamanho:f.tamanho}); pintaFolha(); };
+
 /* ---------- ações ---------- */
 const acoes = {
   google(){ const e = $('#erroE'); if (e) e.textContent = ''; return faz(() => Dados.entraGoogle()); },
@@ -540,7 +574,7 @@ const acoes = {
     const pts0 = pontos(pessoa(EU)), pos0 = S.grupo ? lugar(EU).pos : 0, jaTinha = fase() === 'valendo' && pagsDia(EU,S.hoje) >= S.desafio.meta, id = uuid();
     const x = {id, livro:b.id, ate, quando:new Date().toISOString(), foto:f.foto || null, trecho:(f.trecho||'').trim() && S.grupo ? {id:uuid(), grupo:S.grupo.id, trecho:f.trecho.trim()} : null};
     if (!Dados.poeNaFila(x)){ x.foto = null; if (!Dados.poeNaFila(x)) throw Object.assign(new Error('Este aparelho está sem espaço para guardar a leitura.'), {tipo:'regra'}); }
-    const fim = ate === total ? b.id : null, antes = Guarda.le('painel');
+    const frase = f.frase ?? f.trecho ?? '', fim = ate === total ? b.id : null, antes = Guarda.le('painel');
     try{
       const recusas = await Dados.enviaFila(); await recarrega();
       if (!S.leituras.some(l => l.id === id)){ tudo(); return erroNaFolha(recusas.at(-1) || 'A leitura não foi aceita.'); }
@@ -549,11 +583,11 @@ const acoes = {
       if (e.tipo === 'sessao') throw e;
       if (e.tipo !== 'rede') console.error(e);
       semRede = true; if (antes) usa(antes); novo = true;
-      ui.pilha = [{tipo:'pronto', titulo:'Guardada no aparelho', porque:'Sem internet agora. A leitura vale como feita neste momento e vai sozinha quando a conexão voltar, em até dois dias.', fim}]; tudo(); return;
+      ui.pilha = [{tipo:'pronto', titulo:'Guardada no aparelho', porque:'Sem internet agora. A leitura vale como feita neste momento e vai sozinha quando a conexão voltar, em até dois dias.', fim, livro:b.id, frase}]; tudo(); return;
     }
     const valendo = fase() === 'valendo', eu = S.grupo ? lugar(EU) : {}, pts = pontos(pessoa(EU)), ganho = pts > pts0, resta = valendo ? S.desafio.meta - pagsDia(EU,S.hoje) : 0;
     const junto = valendo ? ranking().filter(r => r.pos === eu.pos && r.p.id !== EU && r.pts).map(r => r.p.nome) : [], com = junto.length ? `, com ${esc(lista(junto))}` : '';
-    novo = true; ui.pilha = [{tipo:'pronto', valendo, pts, ganho, falta:resta, fim, titulo:ganho ? 'Meta cumprida' : `${pgs(lidas)} ${lidas===1?'registrada':'registradas'}`,
+    novo = true; ui.pilha = [{tipo:'pronto', livro:b.id, frase, valendo, pts, ganho, falta:resta, fim, titulo:ganho ? 'Meta cumprida' : `${pgs(lidas)} ${lidas===1?'registrada':'registradas'}`,
       porque: !valendo ? contaPorque() : jaTinha ? 'A meta de hoje já valia ponto' : resta > 0 ? 'A meta de hoje ainda está aberta' : `Você já fez os ${S.desafio.freq} pontos da semana`,
       lugar: !eu.pts ? 'O primeiro ponto vem com a meta do dia.' : pos0 && eu.pos < pos0 ? `Você subiu do ${pos0}º para o ${eu.pos}º lugar${com}.` : `Você está em ${eu.pos}º lugar${com}.`}];
     tudo(); fotos(); avisa('Leitura salva', () => acoes.apagarJa(id));
@@ -622,6 +656,15 @@ const acoes = {
   admTroca: v => pede('definir_admin',{p_grupo:S.grupo.id, p_pessoa:v, p_admin:!pessoa(v).admin}),
   remover(v){ const n = esc(pessoa(v).nome); abre('confirma',{t:`Remover ${n}`, texto:`${n} deixa de ver o grupo e sai da colocação. O link de convite também muda, para o antigo não servir de volta.`, botao:'Remover', faz:() => pede('remover_pessoa',{p_grupo:S.grupo.id, p_pessoa:v},() => { ui.pilha.pop(); avisa(`${pessoa(v).nome} saiu do grupo`); })}); },
   sairGrupo(){ const so = ativos().length === 1; abre('confirma',{t:'Sair do grupo', texto:so ? 'Você é a última pessoa aqui. Ao sair, ninguém mais abre este grupo.' : `Você deixa de ver ${esc(S.grupo.nome)}. ${euCriador() ? 'Outra pessoa passa a escolher os admins. ' : ''}Se voltar com um convite, seus pontos continuam lá.`, botao:'Sair do grupo', faz:() => pede('sair_do_grupo',{p_grupo:S.grupo.id},() => { fecha(); ir('grupo'); })}); },
+  postDaLeitura(){ const f = folhaAtual(); abrePost({livro:f.livro, frase:f.frase ?? f.trecho, lidas:contaLer(f).lidas, origem:f}); },
+  postPronto(){ const f = folhaAtual(); abrePost({livro:f.livro, frase:f.frase, origem:f}); },
+  postDoMural(v){ const t = S.trechos.find(x => x.id === v); if (t?.quem === EU) abrePost({livro:t.livro, frase:t.trecho}); },
+  postFundo(v){ folhaAtual().fundo = v; guardaPost(); }, postTamanho(v){ folhaAtual().tamanho = v; guardaPost(); }, postVer(v){ const f = folhaAtual(); f[v] = !f[v]; pintaFolha(); },
+  postEnviar(){ // sem esperar nada antes do "share"
+    if (!postPronto) return; const arquivo = postPronto;
+    navigator.share({files:[arquivo]}).catch(e => { if (e.name === 'AbortError') return; console.error(e); avisa('Não deu para abrir o compartilhamento. Baixe a imagem e poste por lá.'); });
+  },
+  postBaixar(){ if (!postPronto) return; const a = document.createElement('a'), u = URL.createObjectURL(postPronto); a.href = u; a.download = postPronto.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); avisa('Imagem baixada'); },
   avatar: () => abre('avatar',{bicho:bichoDe(EU)}), bicho(v){ folhaAtual().bicho = v || null; pintaFolha(); },
   salvarAvatar(){ const v = folhaAtual().bicho; return pede('salvar_avatar',{p_avatar:v},() => { ui.pilha.pop(); avisa(v ? `Avatar salvo: ${AVATARES[v][0].toLowerCase()}` : 'Voltou para a inicial'); }); },
   nomeGrupo: () => abre('nome',{grupo:true, nome:S.grupo.nome}), meuNome: () => abre('nome',{nome:S.grupo ? pessoa(EU).nome : ''}),
@@ -672,6 +715,8 @@ const digita = {
   ent(v,e){ ent[e.dataset.c] = v; },
   frase(v){ folhaAtual().t.frase = v; $('#previa').innerHTML = previa(folhaAtual().t); },
   dNome(v){ folhaAtual().d.nome = v; },
+  // A frase do post fica com a leitura em andamento, mas nunca vira trecho do mural sozinha.
+  postFrase(v){ const f = folhaAtual(); f.frase = v; if (f.origem) f.origem.frase = v; $('#postConta').textContent = contaPost(f); postPronto = null; for (const b of document.querySelectorAll('#folha .fpe button')) b.disabled = true; clearTimeout(esperaPost); esperaPost = setTimeout(() => folhaAtual() === f && montaPost(f), 250); },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) acoes[b.dataset.a]?.(b.dataset.v, b); else if (e.target.id === 'folha') fecha(); });
 document.addEventListener('input', e => digita[e.target.dataset?.i]?.(e.target.value, e.target));
