@@ -44,6 +44,7 @@ test('notificação: sempre mostra algo, e o toque abre o app, nunca o site vizi
   for (const k of ['icon', 'badge']) assert.ok(existsSync(new URL('../web/' + t.mostrados[0][1][k], import.meta.url)), k);
   const vizinho = {url: 'https://exemplo.github.io/historia/', focus(){ assert.fail('focou o vizinho'); }}; t.janelas.push(vizinho); await t.dispara('notificationclick', {notification: n}); assert.deepEqual(t.abertas, [PASTA + '#grupo']);
   const recados = []; let foco = 0; t.janelas.push({url: PASTA + '#hoje', focus: async () => { foco++; }, postMessage: x => recados.push(x.abre)}); await t.dispara('notificationclick', {notification: n}); assert.deepEqual([recados, foco, t.abertas.length], [['grupo'], 1, 1]);
+  await t.dispara('notificationclick', {notification: {...n, data: {abre: 'denuncias'}}}); assert.equal(recados.at(-1), 'denuncias');
 });
 
 test('o manifesto vem da rede, para instalar já com o nome novo; a cópia só entra sem internet ou com erro', async () => {

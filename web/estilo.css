@@ -233,3 +233,5 @@ body.ocupado .entrada :is(.cheio,.google){opacity:.6}
 .clara input{border-color:transparent;color:var(--ink)}
 .entrada h1.menor{font-size:38px}
 @media(prefers-reduced-motion:no-preference){.pula{animation:pula .45s cubic-bezier(.2,1.6,.5,1)}@keyframes pula{from{transform:scale(.3)}}}
+.redondo .ponto{position:absolute;inset:7px 7px auto auto;width:11px;height:11px;border-radius:50%;background:var(--marca);box-shadow:0 0 0 2px var(--campo)}.redondo:has(.ponto){position:relative}
+.denuncia{display:grid;gap:10px}.denuncia img{max-width:160px;border-radius:8px;display:block}.denuncia .chips .bt{flex:1 1 120px}

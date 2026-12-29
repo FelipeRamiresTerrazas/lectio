@@ -26,7 +26,7 @@ const reg = {dia:null, livro:null, ate:null, feito:null, aberto:false, frase:nul
 function monta(j){
   const s = {...j, livros:Object.fromEntries(j.livros.map(b => [b.id,b])), meu:{}, estante:Object.fromEntries(LISTAS.map(([k]) => [k,[]]))};
   for (const e of j.estante){ s.meu[e.livro] = e; s.estante[e.lista].push(e.livro); }
-  s.estante.terminei.reverse(); s.dias ??= {}; s.valem ??= []; // uma cópia guardada por uma versão antiga não tem o campo
+  s.estante.terminei.reverse(); s.dias ??= {}; s.valem ??= []; s.protecao ??= {bloqueei:[], esconder:[], denunciei:[], denuncias:[]}; // uma cópia guardada por uma versão antiga não tem o campo
   // Leituras ainda no aparelho aparecem na hora, mas sem ponto: ponto só depois que o servidor confere.
   for (const x of Dados.minhaFila()){
     const e = s.meu[x.livro]; if (!e || x.ate <= e.pag || s.leituras.some(l => l.id === x.id)) continue;
@@ -56,6 +56,8 @@ const euAdmin = () => !!S.grupo && ehAdmin(pessoa(EU));
 const euCriador = () => S.grupo?.criador === EU;
 const fimDe = d => somaDias(d.inicio, d.semanas*7 - 1);
 const fase = () => !S.desafio ? 'nenhum' : S.desafio.encerrado ? 'encerrado' : S.hoje < S.desafio.inicio ? 'marcado' : 'valendo';
+const esconde = q => S.protecao.esconder.includes(q); // bloqueio, nos dois sentidos: somem frases, comentários e fotos; os pontos ficam
+const denunciasEm = g => S.protecao.denuncias.filter(x => !g || x === g).length; // só as que eu posso decidir
 const pagsDia = (q,dia) => S.leituras.reduce((n,l) => n + (l.quem === q && l.dia === dia && !l.anulada && (l.conta || !S.grupo) ? l.paginas : 0), 0);
 const metasSemana = (q,seg) => [0,1,2,3,4,5,6].filter(i => pagsDia(q, somaDias(seg,i)) >= S.desafio.meta).length;
 const pontos = p => p.pontos.reduce((a,b) => a+b, 0);
@@ -111,12 +113,12 @@ function livroLinha(id, sub, a='livro'){
   return `<button class="livro" data-a="${a}" data-v="${esc(id)}">${capa(b,72)}<span><h3>${esc(b.titulo)}</h3><small>${esc(b.autor)}</small>${sub ?? (n ? `${barra(n,t)}<small>página ${n} de ${t}</small>` : `<br><small>${pgs(t)}</small>`)}</span></button>`;
 }
 function ato(l, comAcoes){
-  const p = pessoa(l.quem), b = livro(l.livro), url = l.fotoLocal || (l.foto && Dados.foto(l.foto));
+  const p = pessoa(l.quem), b = livro(l.livro), url = l.fotoLocal || (l.foto && !esconde(l.quem) && !S.protecao.denunciei.includes(l.id) && Dados.foto(l.foto));
   let acao = '';
   if (comAcoes && !l.pendente && l.conta && euAdmin() && l.anulada) acao = bt('restaurar','Restaurar','texto',l.id);
   else if (comAcoes && !l.anulada && l.quem === EU) acao = bt('apagar','Apagar','texto',l.id);
   else if (comAcoes && !l.anulada && euAdmin() && l.conta) acao = bt('anular','Anular','texto',l.id);
-  return `<li>${comAcoes ? '' : avatar(l.quem)}<span class="cresce"><span class="${l.anulada?'anulada':''}">${comAcoes ? `<b>${pgs(l.paginas)}</b>` : `<b>${esc(p.nome)}</b> leu ${pgs(l.paginas)}`}</span><br><small>${dia(l.dia)}, da ${l.de} à ${l.ate}, ${esc(b.titulo)}</small>${l.pendente ? '<br><span class="pendente">esperando a internet</span>' : l.depois ? '<br><small>feita sem internet, enviada depois</small>' : ''}${l.fora ? `<br><small>não vale em ${esc(S.grupo.nome)}</small>` : ''}${l.anulada?`<br><small>Anulada por ${esc(pessoa(l.anulada.por).nome)}${l.anulada.motivo?`: ${esc(l.anulada.motivo)}`:''}</small>`:''}${url?`<br><button data-a="verFoto" data-v="${l.id}" aria-label="Abrir foto da leitura"><img src="${esc(url)}" alt="Foto da leitura" style="max-width:96px;border-radius:8px;margin-top:6px;display:block"></button>`:''}</span>${acao}</li>`;
+  return `<li>${comAcoes ? '' : avatar(l.quem)}<span class="cresce"><span class="${l.anulada?'anulada':''}">${comAcoes ? `<b>${pgs(l.paginas)}</b>` : `<b>${esc(p.nome)}</b> leu ${pgs(l.paginas)}`}</span><br><small>${dia(l.dia)}, da ${l.de} à ${l.ate}, ${esc(b.titulo)}</small>${l.pendente ? '<br><span class="pendente">esperando a internet</span>' : l.depois ? '<br><small>feita sem internet, enviada depois</small>' : ''}${l.fora ? `<br><small>não vale em ${esc(S.grupo.nome)}</small>` : ''}${l.anulada?`<br><small>Anulada por ${l.anulada.por ? esc(pessoa(l.anulada.por).nome) : 'um admin que saiu'}${l.anulada.motivo?`: ${esc(l.anulada.motivo)}`:''}</small>`:''}${url?`<br><button data-a="verFoto" data-v="${l.id}" aria-label="Abrir foto da leitura"><img src="${esc(url)}" alt="Foto da leitura" style="max-width:96px;border-radius:8px;margin-top:6px;display:block"></button>`:''}</span>${acao}</li>`;
 }
 const semGrupo = () => `<div class="bloco"><h2>Leia com seus amigos</h2><p>Crie um grupo e mande o link, ou entre com o convite que você recebeu.</p>${bt('novoGrupo','Criar grupo','vinho largo')}${bt('tenhoConvite','Tenho um convite','fino largo')}</div>`;
 // Onde a pessoa está decide como se instala. Dentro do Instagram, do WhatsApp e afins não dá: antes é preciso abrir no navegador.
@@ -271,7 +273,7 @@ const telas = {
     if (!S.grupo) return `<header class="campo"><div class="dentro estreito" style="padding-bottom:20px">${topo()}<h1>Grupo</h1></div></header>${faixa()}<div class="corpo estreito">${semGrupo()}</div>`;
     const d = S.desafio, f = fase(), adm = euAdmin(), so = ativos().length === 1;
     const outros = S.grupos.length > 1 ? `<div class="abas" role="group" aria-label="Seus grupos">${S.grupos.map(g => `<button class="chip" style="border-color:#ffffff80" data-a="trocaGrupo" data-v="${g.id}" aria-pressed="${g.id===S.grupo.id}">${esc(g.nome)}</button>`).join('')}</div>` : '';
-    return `<header class="campo"><div class="dentro estreito">${topo(icone('cuidar','engrenagem','Cuidar do grupo'))}${outros}<div class="linhaflex cabeca"><div class="cresce"><small>${esc(S.grupo.nome)}${S.grupo.tema ? `, tema: ${esc(S.grupo.tema)}` : ''}</small><h1>${d ? esc(d.nome) : 'Sem desafio ainda'}</h1><p>${d ? `${quandoDesafio()}. ${pgs(d.meta)} por dia, ${d.freq}× por semana.` : adm ? 'Escolha a meta e comece.' : 'Um admin ainda vai preparar o desafio.'}</p></div>${d ? `<button data-a="trofeuVer" aria-label="Ver o troféu e as regras">${medalha(d.trofeu,84)}</button>` : ''}</div>
+    return `<header class="campo"><div class="dentro estreito">${topo(denunciasEm(S.grupo.id) ? `<button class="redondo" data-a="cuidar" aria-label="Cuidar do grupo, ${plural(denunciasEm(S.grupo.id),'denúncia','denúncias')} para ver">${ic('engrenagem')}<i class="ponto"></i></button>` : icone('cuidar','engrenagem','Cuidar do grupo'))}${outros}<div class="linhaflex cabeca"><div class="cresce"><small>${esc(S.grupo.nome)}${S.grupo.tema ? `, tema: ${esc(S.grupo.tema)}` : ''}</small><h1>${d ? esc(d.nome) : 'Sem desafio ainda'}</h1><p>${d ? `${quandoDesafio()}. ${pgs(d.meta)} por dia, ${d.freq}× por semana.` : adm ? 'Escolha a meta e comece.' : 'Um admin ainda vai preparar o desafio.'}</p></div>${d ? `<button data-a="trofeuVer" aria-label="Ver o troféu e as regras">${medalha(d.trofeu,84)}</button>` : ''}</div>
       ${!d && adm ? bt('novoDesafio','Preparar desafio','cheio largo') : f === 'encerrado' ? bt('resultado','Ver resultado','cheio largo') : ''}${so && adm ? bt('convidar',`${ic('convite')}Convidar amigos`,`${!d || f === 'encerrado' ? 'fino' : 'cheio'} largo`) : ''}</div></header>${faixa()}
     <div class="corpo estreito"><section class="sec" aria-label="Colocação"><ol class="solto">${ranking().map(linhaRanking).join('')}</ol></section>
     <section class="sec"><header><h2>Mural</h2>${bt('frase',`${ic('marca')}Mandar frase`,'texto')}</header><div>${S.trechos.map(postHtml).join('') || '<p class="fraco">As frases que o grupo marcar aparecem aqui.</p>'}</div></section></div>`;
@@ -287,7 +289,7 @@ const telas = {
       ${ts.length ? `<section class="sec"><h2>Troféus</h2><div class="opcoes" style="grid-template-columns:repeat(2,minmax(0,1fr))">${ts.map(trofeuGanho).join('')}</div></section>` : ''}
       <section class="sec"><h2>Suas leituras</h2><ul class="atos">${historico(EU,5)}</ul></section>
       <section class="sec"><h2>Aparência</h2><div class="seg" role="group" aria-label="Claro ou escuro">${[['auto','Aparelho'],['claro','Claro'],['escuro','Escuro']].map(([v,t]) => `<button data-a="modo" data-v="${v}" aria-pressed="${modo===v}">${t}</button>`).join('')}</div><div class="opcoes quatro cores" role="group" aria-label="Cor do app">${Aparencia.CORES.map(([v,t,topo]) => `<button data-a="corApp" data-v="${v}" aria-pressed="${corApp===v}"><i class="cor" style="background:${topo}"></i>${t}</button>`).join('')}</div><small>Só muda neste aparelho.</small></section>
-      <section class="sec"><h2>Ajustes</h2>${aparelho()}<div>${item('meuNome','estante','Mudar nome')}${item('novoGrupo','grupo',S.grupo ? 'Criar outro grupo' : 'Criar grupo')}${item('tenhoConvite','convite','Tenho um convite')}${item('sair','fechar','Sair da conta',esc(Dados.email || ''))}</div></section>
+      <section class="sec"><h2>Ajustes</h2>${aparelho()}<div>${item('meuNome','estante','Mudar nome')}${item('novoGrupo','grupo',S.grupo ? 'Criar outro grupo' : 'Criar grupo')}${item('tenhoConvite','convite','Tenho um convite')}${S.protecao.bloqueei.length ? item('bloqueados','proibido','Pessoas bloqueadas',String(S.protecao.bloqueei.length)) : ''}${denunciasEm() ? item('denuncias','bandeira',`${plural(denunciasEm(),'denúncia','denúncias')} para ver`) : ''}${item('sair','fechar','Sair da conta',esc(Dados.email || ''))}${item('excluir','proibido','Excluir conta','Apaga tudo o que é seu, sem volta')}</div></section>
     </div>`;
   },
 };
@@ -296,7 +298,7 @@ const trofeuGanho = t => `<div class="bloco trofeu">${medalha(t.trofeu,104)}<b>$
 
 function postHtml(p){
   const b = livro(p.livro), meu = p.gostei.includes(EU), n = p.com.length;
-  return `<article class="post"><div class="linhaflex">${avatar(p.quem)}<div class="cresce"><b>${esc(pessoa(p.quem).nome)}</b><br><small>${esc(b.titulo)}${p.pag ? `, p. ${p.pag}` : ''}</small></div></div>
+  return `<article class="post"><div class="linhaflex">${avatar(p.quem)}<div class="cresce"><b>${esc(pessoa(p.quem).nome)}</b><br><small>${esc(b.titulo)}${p.pag ? `, p. ${p.pag}` : ''}</small></div>${p.quem === EU ? '' : icone('opcoes','pontos',`Opções da frase de ${pessoa(p.quem).nome}`,'trecho:'+p.id)}</div>
   <blockquote class="trecho"><mark>${esc(p.trecho)}</mark></blockquote>${p.texto ? `<p>${esc(p.texto)}</p>` : ''}
   <div class="acoes"><button class="bt" data-a="gostar" data-v="${p.id}" aria-pressed="${meu}" aria-label="Marcar frase, ${p.gostei.length} marcaram">${ic('marca')}${p.gostei.length || 'Marcar'}</button>${bt('comentar',`${ic('mural')}${n || 'Comentar'}`,'',p.id,`aria-label="${n ? plural(n,'comentário','comentários') : 'Comentar'}"`)}</div></article>`;
 }
@@ -330,6 +332,8 @@ function estanteMiolo(){
 /* ---------- folhas (painéis que sobem) ---------- */
 const passo = (campo,val,rot,sub) => `<div class="passo">${icone('menos','menos',`Menos: ${rot}`,campo)}<output>${val}<small>${sub}</small></output>${icone('mais','mais',`Mais: ${rot}`,campo)}</div>`;
 const campo = (id,rot,c,v,extra='') => `<div class="pilha"><label for="${id}">${rot}</label><input id="${id}" data-i="campo" data-c="${c}" value="${esc(v ?? '')}" autocomplete="off" ${extra.includes('type=') ? '' : 'type="text"'} ${extra}></div>`;
+const MOTIVOS = [['ofensa','Ofensa ou assédio'],['sexual','Conteúdo sexual'],['violencia','Violência ou ameaça'],['golpe','Golpe ou propaganda'],['privacidade','Expõe alguém'],['direitos','Copia obra sem poder'],['menor','Põe criança ou adolescente em risco'],['outro','Outro motivo']];
+const confere = v => (v || '').trim().toUpperCase() === 'EXCLUIR';
 const folhas = {
   escolher(f){
     return {t:'Que livro?', c:`<div class="busca">${ic('busca')}<input type="search" id="buscaLer" data-i="buscaLer" value="${esc(f.q||'')}" placeholder="Buscar por título ou autor" aria-label="Buscar livro" autocomplete="off"></div><div id="resLer" class="pilha" style="gap:16px">${lerLista(f)}</div>`};
@@ -364,7 +368,7 @@ const folhas = {
       <div class="vitrine" style="margin-top:0;padding-bottom:0"><div class="pilha">${semanaVisual(p.id)}</div></div>
       ${b ? `<div class="pilha"><p class="rot">Lendo agora</p><div class="livro">${capa(b,72)}<div><h3>${esc(b.titulo)}</h3><small>${esc(b.autor)}</small>${barra(p.pag,p.total)}<small>página ${p.pag} de ${p.total}</small></div></div></div>` : ''}
       ${ts.length?`<div class="pilha"><p class="rot">Troféus</p><div class="opcoes" style="grid-template-columns:repeat(2,minmax(0,1fr))">${ts.map(trofeuGanho).join('')}</div></div>`:''}
-      <div class="pilha"><p class="rot">Leituras</p><ul class="atos">${historico(p.id,12)}</ul></div>`};
+      <div class="pilha"><p class="rot">Leituras</p><ul class="atos">${historico(p.id,12)}</ul></div>${p.id === EU ? '' : `<div class="miudos inicio"><button data-a="denunciar" data-v="pessoa:${p.id}">Denunciar</button>${S.protecao.bloqueei.some(b => b.id === p.id) ? `<button data-a="desbloquear" data-v="${p.id}">Desbloquear</button>` : `<button data-a="bloquear" data-v="${p.id}">Bloquear</button>`}</div>`}`};
   },
   criarPost(f){
     const b = livro(f.livro), {dias,hoje} = numerosPost();
@@ -383,7 +387,33 @@ const folhas = {
       <div class="seg" role="group" aria-label="Tipo de avatar">${GRUPOS_AVATAR.map(([t],i) => `<button data-a="grupoAvatar" data-v="${i}" aria-pressed="${f.grupo===i}">${t}</button>`).join('')}</div>
       <div class="opcoes quatro bichos" role="group" aria-label="${GRUPOS_AVATAR[f.grupo][0]}">${Object.entries(AVATARES).filter(([k]) => GRUPOS_AVATAR[f.grupo][1](k)).map(([k,o]) => `<button data-a="bicho" data-v="${k}" aria-pressed="${f.bicho===k}">${bolinha(p,k)}${o[0]}</button>`).join('')}</div>${bt('bicho','Usar só a inicial','texto largo','',`aria-pressed="${!f.bicho}"`)}<p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarAvatar','Salvar avatar','vinho largo')};
   },
-  foto(f){ const l = S.leituras.find(x => x.id === f.id), url = l.fotoLocal || Dados.foto(l.foto); return {t:`${esc(pessoa(l.quem).nome)}, ${dia(l.dia)}`, c:url ? `<img src="${esc(url)}" alt="Foto da leitura" style="width:100%;border-radius:10px">` : '<p class="fraco">A foto ainda está abrindo.</p>', p:l.quem === EU && !l.anulada ? bt('tirarFoto','Tirar esta foto da leitura','texto largo',l.id) : ''}; },
+  foto(f){ const l = S.leituras.find(x => x.id === f.id), url = l.fotoLocal || Dados.foto(l.foto); return {t:`${esc(pessoa(l.quem).nome)}, ${dia(l.dia)}`, c:url ? `<img src="${esc(url)}" alt="Foto da leitura" style="width:100%;border-radius:10px">` : '<p class="fraco">A foto ainda está abrindo.</p>', p:l.quem !== EU ? bt('denunciar','Denunciar foto','texto largo','foto:'+l.id) : !l.anulada ? bt('tirarFoto','Tirar esta foto da leitura','texto largo',l.id) : ''}; },
+  opcoes(f){
+    const p = pessoa(f.quem), adm = euAdmin(), v = `${f.alvoTipo}:${f.alvo}`;
+    return {t:f.alvoTipo === 'trecho' ? `Frase de ${esc(p.nome)}` : `Comentário de ${esc(p.nome)}`, c:`<div>${item('denunciar','bandeira','Denunciar','Some para você, e alguém decide',v)}${item('bloquear','proibido',`Bloquear ${esc(p.nome)}`,'',f.quem)}${adm ? item(f.alvoTipo === 'trecho' ? 'apagarPost' : 'apagarCom','fechar','Apagar para todos','Você pode, porque é admin',f.alvo) : ''}</div>`};
+  },
+  denunciar(f){
+    return {t:`Denunciar ${{trecho:'frase', comentario:'comentário', foto:'foto', pessoa:esc(pessoa(f.alvo).nome), grupo:'este grupo'}[f.alvoTipo]}`, c:`<div class="pilha"><p class="rot">O que há de errado?</p><div class="chips" role="group" aria-label="Motivo">${MOTIVOS.map(([k,t]) => `<button class="chip" data-a="motivo" data-v="${k}" aria-pressed="${f.motivo === k}">${t}</button>`).join('')}</div></div>
+      <div class="pilha"><label for="dDet">Quer contar mais? <span class="leve">(opcional)</span></label><textarea id="dDet" data-i="campo" data-c="detalhe" maxlength="300">${esc(f.detalhe||'')}</textarea></div>
+      <p class="fraco">${f.alvoTipo === 'grupo' ? 'Quem cuida do app decide.' : 'Um admin do grupo ou quem cuida do app decide.'} Seu nome não aparece para eles.</p><p class="erro" id="erroF" role="alert"></p>`, p:bt('mandaDenuncia','Enviar denúncia','vinho largo','',f.motivo ? '' : 'disabled')};
+  },
+  denunciado(f){
+    const b = f.quem && !S.protecao.bloqueei.some(x => x.id === f.quem);
+    return {t:'Recebemos sua denúncia', c:`<p role="status">${['pessoa','grupo'].includes(f.alvoTipo) ? 'Alguém vai olhar e decidir.' : 'Isso não aparece mais para você, e alguém vai decidir se fica para o grupo.'}</p>`, p:`${bt('fechar','Pronto','vinho largo')}${b ? bt('bloquear',`Bloquear ${esc(pessoa(f.quem).nome)} também`,'texto largo',f.quem) : ''}`};
+  },
+  denuncias(f){
+    const NOMES = {trecho:'Frase', comentario:'Comentário', foto:'Foto', pessoa:'Pessoa', grupo:'Grupo'};
+    return {t:'Denúncias', c:f.lista.map(d => { const url = d.tipo === 'foto' && Dados.foto(d.copia); return `<section class="bloco denuncia"><div><b>${NOMES[d.tipo]}${d.tipo === 'grupo' ? '' : ` de ${esc(d.nome || 'alguém')}`}</b><br><small>${esc(d.nomeGrupo)}. ${MOTIVOS.find(m => m[0] === d.motivo)?.[1] || ''}</small></div>
+      ${d.tipo === 'foto' ? url ? `<img src="${esc(url)}" alt="Foto denunciada">` : '<p class="fraco">A foto só abre para quem é do grupo.</p>' : ['trecho','comentario'].includes(d.tipo) ? `<blockquote class="trecho"><mark>${esc(d.copia)}</mark></blockquote>` : ''}${d.detalhe ? `<p>${esc(d.detalhe)}</p>` : ''}
+      <div class="chips">${bt('decide','Manter','fino',d.id+':manter')}${['pessoa','grupo'].includes(d.tipo) ? '' : bt('decide','Apagar','fino',d.id+':apagar')}${bt('decide',d.tipo === 'grupo' ? 'Apagar o grupo' : 'Tirar do grupo','fino',d.id+':remover')}</div></section>`; }).join('') || '<p>Nenhuma denúncia esperando.</p>'};
+  },
+  bloqueados(){ return {t:'Pessoas bloqueadas', c:S.protecao.bloqueei.length ? `<ul class="atos">${S.protecao.bloqueei.map(p => `<li><span class="cresce">${esc(p.nome)}</span>${bt('desbloquear','Desbloquear','texto',p.id)}</li>`).join('')}</ul>` : '<p>Você não bloqueou ninguém.</p>'}; },
+  excluir(f){
+    const d = f.d, fila = Dados.minhaFila().length, vai = [[d.leituras,'leitura','leituras'],[d.fotos,'foto','fotos'],[d.trechos,'frase no mural','frases no mural'],[d.trofeus,'troféu','troféus']].filter(x => x[0]).map(([n,a,b]) => plural(n,a,b));
+    return {t:'Excluir conta', c:`<p>Seu perfil, seu e-mail, seus livros e suas listas são apagados na hora${vai.length ? `, junto com ${lista(vai)}` : ''}. <b>Não dá para desfazer.</b></p>
+      ${d.grupos.map(g => `<p>${g.passa ? `O grupo <b>${esc(g.nome)}</b> continua e passa para ${esc(g.passa)}.` : `O grupo <b>${esc(g.nome)}</b> também é apagado, porque só tem você.`}</p>`).join('')}<p>Os pontos e troféus dos outros não mudam.</p>${fila ? `<p>${fila === 1 ? 'A leitura guardada neste aparelho também se perde.' : `As ${fila} leituras guardadas neste aparelho também se perdem.`}</p>` : ''}
+      <div class="pilha"><label for="xConf">Para confirmar, escreva EXCLUIR</label><input type="text" id="xConf" data-i="excluir" value="${esc(f.conf||'')}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div><p class="erro" id="erroF" role="alert"></p>`, p:`${bt('excluirConta','Excluir minha conta para sempre','vinho largo','',confere(f.conf) ? '' : 'disabled')}${bt('fechar','Cancelar','texto largo')}`};
+  },
   anular(f){
     const l = S.leituras.find(x => x.id === f.id), p = pessoa(l.quem);
     return {t:'Anular leitura', c:`<p>${pgs(l.paginas)} de <b>${esc(p.nome)}</b>, ${dia(l.dia)}. Os pontos são refeitos, e a leitura continua visível para o grupo, riscada e com o motivo.</p><div class="pilha"><label for="motivo">Motivo</label><textarea id="motivo" data-i="campo" data-c="motivo" maxlength="140" placeholder="Ex.: página repetida">${esc(f.motivo||'')}</textarea></div>`, p:`${bt('confirmaAnular','Anular leitura','vinho largo')}${bt('voltar','Cancelar','texto largo')}`};
@@ -401,11 +431,11 @@ const folhas = {
   },
   cuidar(){
     const adm = euAdmin(), px = S.proximo, f = fase(), livre = f === 'encerrado' || f === 'nenhum';
-    return {t:esc(S.grupo.nome), c:`<div>${adm ? `${item('convidar','convite','Convidar amigos')}${f === 'marcado' ? item('editarMarcado','hoje','Editar desafio',esc(S.desafio.nome)) : ''}${item('novoDesafio','grupo',livre ? 'Desafio' : 'Próximo desafio',px ? `${esc(px.nome)}, ${livre ? 'pronto para começar' : 'guardado para depois'}` : livre ? 'Meta, duração, troféu e início' : 'Deixe pronto para quando este acabar')}` : ''}${item('admin','engrenagem',adm ? 'Pessoas e admins' : 'Quem é admin',plural(ativos().length,'leitor','leitores'))}${adm ? item('temaGrupo','estante','Tema do grupo',S.grupo.tema ? esc(S.grupo.tema) : 'Opcional') + item('nomeGrupo','mural','Mudar nome do grupo') : ''}</div>`};
+    return {t:esc(S.grupo.nome), c:`<div>${denunciasEm(S.grupo.id) ? item('denuncias','bandeira',`${plural(denunciasEm(S.grupo.id),'denúncia','denúncias')} para ver`,'Decida o que fica e o que sai') : ''}${adm ? `${item('convidar','convite','Convidar amigos')}${f === 'marcado' ? item('editarMarcado','hoje','Editar desafio',esc(S.desafio.nome)) : ''}${item('novoDesafio','grupo',livre ? 'Desafio' : 'Próximo desafio',px ? `${esc(px.nome)}, ${livre ? 'pronto para começar' : 'guardado para depois'}` : livre ? 'Meta, duração, troféu e início' : 'Deixe pronto para quando este acabar')}` : ''}${item('admin','engrenagem',adm ? 'Pessoas e admins' : 'Quem é admin',plural(ativos().length,'leitor','leitores'))}${adm ? item('temaGrupo','estante','Tema do grupo',S.grupo.tema ? esc(S.grupo.tema) : 'Opcional') + item('nomeGrupo','mural','Mudar nome do grupo') : ''}${euCriador() ? '' : item('denunciar','bandeira','Denunciar este grupo','','grupo:'+S.grupo.id)}</div>`};
   },
   post(f){
     const p = S.trechos.find(x => x.id === f.id); if (!p) return {t:'Comentários', c:'<p>Esta frase foi apagada.</p>'};
-    return {t:'Comentários', c:`<blockquote class="trecho"><mark>${esc(p.trecho)}</mark></blockquote><div class="pilha">${p.com.map(c => `<div class="fala linhaflex"><div class="cresce"><b>${esc(pessoa(c.quem).nome)}</b><p>${esc(c.texto)}</p></div>${c.quem===EU||euAdmin()?icone('apagarCom','fechar',`Apagar comentário de ${pessoa(c.quem).nome}`,c.id):''}</div>`).join('') || '<p class="fraco">Ninguém comentou ainda.</p>'}</div>${p.quem === EU || euAdmin() ? `<div class="miudos inicio">${p.quem === EU ? `<button data-a="postDoMural" data-v="${p.id}">Criar post</button>` : ''}<button data-a="apagarPost" data-v="${p.id}">Apagar frase</button></div>` : ''}`,
+    return {t:'Comentários', c:`<blockquote class="trecho"><mark>${esc(p.trecho)}</mark></blockquote><div class="pilha">${p.com.map(c => `<div class="fala linhaflex"><div class="cresce"><b>${esc(pessoa(c.quem).nome)}</b><p>${esc(c.texto)}</p></div>${c.quem === EU ? icone('apagarCom','fechar','Apagar seu comentário',c.id) : icone('opcoes','pontos',`Opções do comentário de ${pessoa(c.quem).nome}`,'comentario:'+c.id)}</div>`).join('') || '<p class="fraco">Ninguém comentou ainda.</p>'}</div>${p.quem === EU ? `<div class="miudos inicio"><button data-a="postDoMural" data-v="${p.id}">Criar post</button><button data-a="apagarPost" data-v="${p.id}">Apagar frase</button></div>` : ''}`,
       p:`<div class="linhaflex"><input type="text" id="com" data-i="campo" data-c="com" value="${esc(f.com||'')}" placeholder="Escreva um comentário" aria-label="Comentário" maxlength="300" autocomplete="off">${bt('enviarCom','Enviar','vinho')}</div>`};
   },
   trofeu(f){
@@ -524,6 +554,8 @@ function aplicaModo(){ Aparencia.aplica(modo, corApp); }
 function abre(tipo, dados={}){ ui.pilha.push({tipo,...dados}); pintaFolha(); }
 function troca(tipo, dados={}){ ui.pilha = []; tipoAntes = null; abre(tipo,dados); }
 function fecha(){ ui.pilha = []; pintaFolha(); }
+const DIRETOS = {excluir:'perfil', denuncias:'grupo'}; let direto = null; // endereços que abrem uma folha: #excluir vem da página da loja, #denuncias da notificação
+const abreDireto = () => { const d = direto; direto = null; if (d){ fecha(); ir(DIRETOS[d]); acoes[d](); } };
 const qualAba = a => a === 'mural' ? 'grupo' : Object.hasOwn(telas, a) ? a : null; // o mural já teve aba própria
 function ir(aba){ ui.aba = qualAba(aba) || 'hoje'; pinta(); scrollTo(0,0); if (location.hash.slice(1) !== ui.aba) history.replaceState(null,'','#'+ui.aba); }
 function avisa(txt, volta){
@@ -711,6 +743,33 @@ const acoes = {
   salvarNome(){ const f = folhaAtual(), n = (f.nome||'').trim(); if (!n) return erroNaFolha('Escreva um nome.'); return pede(f.grupo ? 'renomear_grupo' : 'salvar_perfil', f.grupo ? {p_grupo:S.grupo.id, p_nome:n} : {p_nome:n}, () => { ui.pilha.pop(); avisa('Nome salvo'); }); },
   resultado: () => abre('resultado'),
   sair(){ const n = Dados.minhaFila().length; abre('confirma',{t:'Sair da conta', texto:n ? `Há ${plural(n,'leitura','leituras')} neste aparelho que ainda não foram enviadas. Se você sair agora, elas se perdem.` : 'Para voltar, é só entrar de novo com a mesma conta.', botao:'Sair', faz:() => faz(async () => { await Dados.sai(); S = null; ui = {aba:'hoje', lista:'lendo', busca:'', pilha:[]}; foraDaConta(); })}); },
+  // denunciar, bloquear e excluir a conta
+  opcoes(v){ const [alvoTipo,alvo] = v.split(':'), x = alvoTipo === 'trecho' ? S.trechos.find(p => p.id === alvo) : S.trechos.flatMap(p => p.com).find(c => c.id === alvo); if (x) abre('opcoes',{alvoTipo, alvo, quem:x.quem}); },
+  denunciar(v){ const [alvoTipo,alvo] = v.split(':'), de = folhaAtual(); abre('denunciar',{alvoTipo, alvo, quem:alvoTipo === 'pessoa' ? alvo : alvoTipo === 'foto' ? S.leituras.find(l => l.id === alvo)?.quem : de?.quem}); },
+  motivo(v){ folhaAtual().motivo = v; pintaFolha(); },
+  mandaDenuncia(){
+    const f = folhaAtual(); if (!f.motivo) return;
+    return pede('denunciar',{p_grupo:S.grupo.id, p_tipo:f.alvoTipo, p_alvo:f.alvo, p_motivo:f.motivo, p_detalhe:f.detalhe || ''},() => { Dados.avisaDenuncia(); troca('denunciado',{alvoTipo:f.alvoTipo, quem:f.alvoTipo === 'grupo' ? null : f.quem}); });
+  },
+  bloquear(v){
+    const n = pessoa(v).nome; abre('confirma',{t:`Bloquear ${esc(n)}`, texto:`Vocês dois deixam de ver as frases, os comentários e as fotos um do outro. Nome, pontos e livro atual continuam na colocação, porque o desafio é do grupo. ${esc(n)} não recebe aviso.`, botao:'Bloquear',
+      faz:() => pede('bloquear',{p_pessoa:v},() => { fecha(); avisa(`${n}: bloqueio feito`, () => acoes.desbloquear(v)); })});
+  },
+  desbloquear(v){ const n = pessoa(v).nome; return pede('desbloquear',{p_pessoa:v},() => { avisa(`${S.protecao.bloqueei.find(b => b.id === v)?.nome || n}: bloqueio desfeito`); fotos(); }); },
+  bloqueados: () => abre('bloqueados'),
+  denuncias: () => faz(async () => { const l = await Dados.rpc('denuncias_abertas'); await Dados.abreFotos(l.filter(d => d.tipo === 'foto').map(d => d.copia)).catch(() => {}); const f = folhaAtual(); if (f?.tipo === 'denuncias'){ f.lista = l; pintaFolha(); } else abre('denuncias',{lista:l}); }),
+  decide(v){
+    const [id,que] = v.split(':'), d = folhaAtual().lista.find(x => x.id === id), n = esc(d.nome || 'a pessoa');
+    const vai = () => faz(async () => {
+      await Dados.rpc('decidir_denuncia',{p_id:id, p_decisao:que}); if (d.tipo === 'foto' && que !== 'manter') await Dados.apagaFoto(d.copia);
+      await recarrega(); const f = ui.pilha.find(x => x.tipo === 'denuncias'); if (f) f.lista = f.lista.filter(x => x.id !== id && !(x.tipo === d.tipo && x.alvo === d.alvo));
+      while (ui.pilha.length && folhaAtual().tipo !== 'denuncias') ui.pilha.pop(); if (!f?.lista.length) ui.pilha = []; tudo(); avisa({manter:'Fica como está', apagar:'Apagado para todos', remover:d.tipo === 'grupo' ? 'Grupo apagado' : 'Fora do grupo'}[que]);
+    });
+    if (que !== 'remover') return vai();
+    abre('confirma', d.tipo === 'grupo' ? {t:'Apagar o grupo', texto:`${esc(d.nomeGrupo)} some para todo mundo, com desafios, pontos e mural. Não dá para desfazer.`, botao:'Apagar o grupo', faz:vai} : {t:`Tirar ${n} do grupo`, texto:`${n} sai de ${esc(d.nomeGrupo)}${d.tipo === 'pessoa' ? '' : ', e o que foi denunciado é apagado'}. O link de convite muda.`, botao:'Tirar do grupo', faz:vai});
+  },
+  excluir: () => faz(async () => abre('excluir',{d:await Dados.rpc('antes_de_excluir')})),
+  excluirConta(){ if (!confere(folhaAtual().conf)) return; return faz(async () => { await Dados.excluiConta(); S = null; ui = {aba:'hoje', lista:'lendo', busca:'', pilha:[]}; foraDaConta('Sua conta foi excluída.'); }); },
   // troféu e desafio
   trofeu(v){ abre('trofeu',{alvo:v, t:{...(v === 'novo' ? folhaAtual().d.trofeu : S.desafio.trofeu)}}); },
   tset(v){ const [c,k] = v.split(':'); folhaAtual().t[c] = k; pintaFolha(); },
@@ -786,6 +845,7 @@ const digita = {
   campo(v,e){ folhaAtual()[e.dataset.c] = v; },
   ent(v,e){ ent[e.dataset.c] = v; },
   frase(v){ folhaAtual().t.frase = v; $('#previa').innerHTML = previa(folhaAtual().t); },
+  excluir(v){ const f = folhaAtual(); f.conf = v; $('[data-a=excluirConta]').disabled = !confere(v); },
   dNome(v){ folhaAtual().d.nome = v; },
   postFrase(v){ const f = folhaAtual(); f.frase = v; if (f.origem) f.origem.frase = v; $('#postConta').textContent = contaPost(f); postPronto = null; for (const b of document.querySelectorAll('#folha .fpe button')) b.disabled = true; clearTimeout(esperaPost); esperaPost = setTimeout(() => folhaAtual() === f && montaPost(f), 250); },
 };
@@ -812,12 +872,12 @@ for (const t of ['pointerup','pointercancel']) document.addEventListener(t, () =
 document.addEventListener('contextmenu', e => { if (e.target.closest('.cartao .passo')) e.preventDefault(); });
 $('#folha').addEventListener('cancel', e => { if (e.target !== e.currentTarget) return; /* desistir de escolher a foto também dispara “cancel” */ e.preventDefault(); ui.pilha.length > 1 ? acoes.voltar() : fecha(); });
 $('#folha').addEventListener('close', () => { document.body.append($('#aviso')); if (ui.pilha.length) ui.pilha = []; });
-addEventListener('hashchange', () => { const h = location.hash.slice(1); if (pegaConvite()) return comeca(); if (S && qualAba(h) && h !== ui.aba) ir(h); });
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (pegaConvite()) return comeca(); if (Object.hasOwn(DIRETOS, h)){ direto = h; if (S && estado === 'dentro') abreDireto(); return; } if (S && qualAba(h) && h !== ui.aba) ir(h); });
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { if (estado === 'dentro') pinta(); }); // na entrada, redesenhar apagaria a senha digitada
 // O navegador só manda este aviso quando o app não está instalado: serve também para saber que alguém desinstalou.
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); const novoEstado = Guarda.le('instalado'); pedeInstalar = e; Guarda.poe('instalado', null); if (novoEstado && estado === 'dentro' && !ui.pilha.length) pinta(); });
 addEventListener('appinstalled', () => { pedeInstalar = null; Guarda.poe('instalado', true); if (estado === 'dentro') pinta(); });
-navigator.serviceWorker?.addEventListener('message', e => { if (S && estado === 'dentro' && qualAba(e.data?.abre)){ fecha(); ir(e.data.abre); sincroniza(); } });
+navigator.serviceWorker?.addEventListener('message', e => { if (!S || estado !== 'dentro') return; if (Object.hasOwn(DIRETOS, e.data?.abre)){ direto = e.data.abre; abreDireto(); } else if (qualAba(e.data?.abre)){ fecha(); ir(e.data.abre); sincroniza(); } });
 addEventListener('online', () => sincroniza());
 let visto = 0;
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - visto > 20000 && !ui.pilha.length){ visto = Date.now(); sincroniza(); } });
@@ -845,7 +905,7 @@ async function espiaConvite(){
 async function comeca(){
   aplicaModo(); pegaConvite();
   const h = location.hash.slice(1), q = new URLSearchParams(location.search), voltou = q.has('code'), erro = q.has('error');
-  if (qualAba(h)) ui.aba = qualAba(h);
+  if (qualAba(h)) ui.aba = qualAba(h); if (Object.hasOwn(DIRETOS, h)) direto = h;
   const link = await Dados.abreLink(), s = await Dados.inicia();
   if (voltou || erro) history.replaceState(null,'',location.pathname);
   if (link?.tipo === 'recovery'){ estado = 'entrar'; return modoEntrada('nova'); }
@@ -853,7 +913,8 @@ async function comeca(){
     await espiaConvite(); ent.modo = 'entrar'; return foraDaConta(link.erro === 'rede' ? 'Sem internet para abrir o link. Tente de novo quando a conexão voltar.' : 'Esse link já foi usado ou venceu. Se você já confirmou o e-mail, é só entrar.');
   }
   if (!s) await espiaConvite();
-  if (!s) return foraDaConta(erro ? 'O Google não concluiu a entrada. Tente de novo.' : voltou ? 'A entrada terminou em outra janela. Toque de novo para entrar por aqui.' : '');
+  if (!s && direto === 'excluir') ent.modo = 'entrar';
+  if (!s) return foraDaConta(direto === 'excluir' ? 'Entre na conta que você quer excluir.' : erro ? 'O Google não concluiu a entrada. Tente de novo.' : voltou ? 'A entrada terminou em outra janela. Toque de novo para entrar por aqui.' : '');
   return abreApp();
 }
 async function abreApp(){ // já com a sessão aberta
@@ -869,6 +930,7 @@ async function abreApp(){ // já com a sessão aberta
   }
   if (window.LECTIO.notificacoes) Avisos.acerta().then(() => { if (estado === 'dentro' && !ui.pilha.length) pinta(); if (Avisos.situacao() === 'desligados') Avisos.chave().catch(() => {}); }).catch(() => {}); // a chave já fica à mão para o toque
   if (recusas.length) avisa(recusas[0]);
+  if (direto) return abreDireto();
   const c = Guarda.le('convite'); if (c) return faz(() => olhaConvite(c).catch(e => { if (e.tipo === 'regra') Guarda.poe('convite', null); throw e; }));
   mostraFim();
 }

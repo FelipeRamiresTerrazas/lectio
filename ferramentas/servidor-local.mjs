@@ -84,9 +84,15 @@ export async function sobe(db, porta = 0){
         return manda(200, r[0]?.v ?? null);
       }
       if (parte === 'functions' && resto === 'avisar'){
-        const b = JSON.parse(corpo); if (b.acao === 'chave') return manda(200, {chave: 'B' + 'k'.repeat(86)});
+        const b = JSON.parse(corpo); if (b.denuncia){ const [{v}] = await db.como(eu, 'select public.preparar_aviso_denuncia($1) v', [eu], 'service_role'); if (v) est.avisos.push(v); return manda(202, {espera: 0}); }
+        if (b.acao === 'chave') return manda(200, {chave: 'B' + 'k'.repeat(86)});
         setTimeout(async () => { const [{v}] = await db.como(eu, 'select public.preparar_aviso($1, $2) v', [b.leitura, eu], 'service_role'); if (v) est.avisos.push(v); }, est.espera || 0); // a de verdade espera 30 segundos
         return manda(202, {espera: 30});
+      }
+      if (parte === 'functions' && resto === 'excluir-conta'){
+        if (JSON.parse(corpo).confirmo !== 'EXCLUIR') return manda(400, {erro: 'confirmar'}); if (est.exclusaoFalha) return manda(500, {erro: 'tente'});
+        await db.sql('delete from storage.objects where name like $1', [eu + '/%']); await db.como(eu, 'select public.excluir_conta($1)', [eu], 'service_role');
+        for (const [k, c] of est.contas) if (c.id === eu) est.contas.delete(k); return manda(200, {ok: true});
       }
       if (parte === 'functions'){ est.buscas++; const {q} = JSON.parse(corpo); return manda(200, {livros: est.falta ? [] : LIVROS.filter(b => (b.titulo + b.autor).toLowerCase().includes(q.toLowerCase())), falta: est.falta}); }
       // fotos

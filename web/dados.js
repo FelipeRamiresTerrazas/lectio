@@ -166,6 +166,14 @@ const Dados = (() => {
       if (error) throw traduzConta(error);
     },
     async sai(){ gravaFila([]); await Avisos.desliga().catch(() => {}); await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite', 'conviteOk']) Guarda.poe(k, null); sessao = null; },
+    // Sem volta: apaga no servidor e só então limpa o aparelho. As fotos saem primeiro; se algo falhar, a conta continua.
+    async excluiConta(){
+      const {data, error} = await sb.functions.invoke('excluir-conta', {body: {confirmo: 'EXCLUIR'}}).catch(e => ({error: e}));
+      if (error || !data?.ok) throw Object.assign(new Error('Não deu para excluir agora. Sua conta continua aqui. Confira a internet e tente de novo.'), {tipo: 'regra'});
+      gravaFila([]); await (await Avisos.inscricao().catch(() => null))?.unsubscribe().catch(() => {}); Avisos.ligados = false;
+      await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite', 'conviteOk', 'conta', 'avisos', 'visto']) Guarda.poe(k, null); sessao = null;
+    },
+    avisaDenuncia(){ if (window.LECTIO.notificacoes) sb.functions.invoke('avisar', {body: {denuncia: true}}).catch(() => {}); },
     poeNaFila(x){ return gravaFila([...minhaFila(), {...x, eu: sessao.user.id}]); },
     mudaNaFila(id, m){ return gravaFila(minhaFila().flatMap(x => x.id !== id ? [x] : m ? [{...x, ...m}] : [])); }, // m nulo tira da fila
     // Foto de uma leitura já feita. Nome novo a cada vez, para a antiga não aparecer no lugar.

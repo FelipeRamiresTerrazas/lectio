@@ -65,6 +65,7 @@ const ICONES = {
   lua:'<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
   busca:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>', fechar:'<path d="m6 6 12 12M18 6 6 18"/>',
   desfaz:'<path d="M5 12a7 7 0 1 1 2.2 5.1M5 6.5V12h5.5"/>',
+  pontos:'<path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3"/>', bandeira:'<path d="M6 21V4M6 5h12l-3 4 3 4H6"/>', proibido:'<circle cx="12" cy="12" r="8"/><path d="m6.5 6.5 11 11"/>',
   volta:'<path d="m14 6-6 6 6 6"/>', vai:'<path d="m10 6 6 6-6 6"/>', cima:'<path d="m6 14 6-6 6 6"/>', baixo:'<path d="m6 10 6 6 6-6"/>',
   foto:'<path d="M4 8h4l1.5-2.5h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.2"/>',
   envia:'<circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="m8.3 10.7 6.9-3.9M8.3 13.3l6.9 3.9"/>',

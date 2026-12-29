@@ -352,6 +352,31 @@ test('o nome: nada do que se lê diz o antigo, e o que é técnico não mudou', 
   await db.relogio(sp(HOJE)); const x = await db.pessoa('Nina'), b = await aparelho(x); await b.le('Que livro'); for (const t of ['hoje', 'grupo', 'estante', 'perfil']){ await b.toca('ir', t); assert.ok(!/lectio(?!\/)/i.test(b.texto()), t); } assert.equal(b.texto('.topo .marca'), 'Paginatim');
 });
 
+/* ---------- denunciar, bloquear e excluir a conta ---------- */
+const mural = async (...ps) => { await db.relogio(sp(HOJE, '09:00')); const {randomUUID} = await import('node:crypto'), ids = [], livros = []; for (const n of ps) ids.push(await db.pessoa(n)); const g = await db.grupo(ids[0]); for (const id of ids.slice(1)) await db.rpc(id, 'entrar_no_grupo', {p_codigo: g.codigo}); for (const id of ids) livros.push(await db.livro(id)); const frase = async (i, t) => { const id = randomUUID(); await db.rpc(ids[i], 'publicar_trecho', {p_id: id, p_grupo: g.g, p_livro: livros[i], p_trecho: t}); return id; }; return {g, ids, livros, frase}; };
+
+test('denunciar uma frase: some para quem denunciou, o admin decide pela tela, e nada disso está no Hoje', async () => {
+  const {ids: [adm, autor, lia], frase} = await mural('Alba', 'Bruno', 'Clara'), t = await frase(1, 'Frase ruim'); await frase(2, 'Frase da Clara'); srv.avisos.length = 0;
+  const a = await aparelho(lia); await a.le('Dom Casmurro'); assert.ok(!/[Dd]enunci|[Bb]loque/.test(a.texto('#tela'))); await a.toca('ir', 'grupo'); assert.equal(a.d.querySelectorAll('[data-a=opcoes]').length, 1, 'só no que é dos outros'); await a.toca('opcoes', 'trecho:' + t); assert.equal(a.el('apagarPost'), undefined);
+  await a.toca('denunciar'); assert.ok(a.el('mandaDenuncia').disabled); await a.toca('motivo', 'ofensa'); a.escreve('#dDet', 'Me ofendeu'); await a.toca('mandaDenuncia'); await a.le('não aparece mais para você', '#folha'); await a.toca('fechar'); assert.ok(!a.texto('#tela').includes('Frase ruim'));
+  const b = await aparelho(adm, {caminho: '/#denuncias'}); await b.le('Frase de Bruno', '#folha'); await b.le('Me ofendeu', '#folha'); assert.ok(!b.texto('#folha').includes('Clara')); await b.toca('fechar'); assert.ok(b.el('cuidar').getAttribute('aria-label').includes('1 denúncia para ver')); await b.toca('cuidar'); await b.toca('denuncias'); await b.toca('decide'); // o último botão: tirar do grupo
+  await b.le('Tirar Bruno do grupo', '#folha'); await b.toca('voltar'); await b.toca('decide', b.d.querySelector('[data-v$=":apagar"]').dataset.v); await b.le('Apagado para todos'); assert.ok(!b.texto('#tela').includes('Frase ruim')); assert.equal(b.d.querySelector('.ponto'), null);
+  const c = await aparelho(autor, {caminho: '/#grupo'}); await c.le('Mural'); assert.ok(!c.texto('#tela').includes('Frase ruim')); await c.toca('cuidar'); assert.ok(c.el('denunciar')); assert.equal(c.el('denuncias'), undefined); assert.deepEqual([...a.erros, ...b.erros, ...c.erros], []);
+});
+test('bloquear: some o que é um do outro, os pontos ficam, dá para desfazer; comentário tem as mesmas opções', async () => {
+  const {ids: [x, y], livros, frase} = await mural('Dário', 'Elis'), t = await frase(1, 'Frase da Elis'); await db.rpc(x, 'comentar', {p_trecho: t, p_texto: 'Comentário do Dário'}); await db.le(y, livros[1], 12);
+  const a = await aparelho(y, {caminho: '/#grupo'}); await a.toca('comentar', t); await a.toca('opcoes'); await a.le('Comentário de Dário', '#folha'); await a.toca('fechar');
+  const b = await aparelho(x, {caminho: '/#grupo'}); await b.toca('pessoa', y); await b.toca('bloquear', y); await b.le('Elis não recebe aviso', '#folha'); await b.toca('confirmado'); await b.le('Elis: bloqueio feito'); assert.ok(!b.texto('#tela').includes('Frase da Elis')); await b.le('leu 12 hoje'); await b.toca('ir', 'perfil'); await b.toca('bloqueados'); await b.toca('desbloquear', y); await b.le('Você não bloqueou ninguém', '#folha'); await b.toca('fechar'); assert.equal(b.el('bloqueados'), undefined); await b.toca('ir', 'grupo'); await b.le('Frase da Elis'); assert.deepEqual([...a.erros, ...b.erros], []);
+});
+test('excluir a conta: diz o que vai, só com a palavra escrita, e a pessoa volta à entrada com o aparelho limpo', async () => {
+  const {g, ids: [x, y], livros} = await mural('Fábio', 'Gina'); await db.le(x, livros[0], 12); await db.le(y, livros[1], 12); const cel = comAvisos('fabio'), a = await aparelho(x, {caminho: '/#excluir', prepara: cel.prepara});
+  await a.le('1 leitura', '#folha'); await a.le('O grupo Amici continua e passa para Gina.', '#folha'); assert.ok(a.el('excluirConta').disabled); a.escreve('#xConf', 'exclui'); assert.ok(a.el('excluirConta').disabled); a.escreve('#xConf', ' excluir '); assert.ok(!a.el('excluirConta').disabled);
+  srv.exclusaoFalha = true; await a.toca('excluirConta'); await a.le('Sua conta continua aqui', '#erroF'); assert.equal((await db.sql('select 1 from auth.users where id = $1', [x])).length, 1); srv.exclusaoFalha = false; a.escreve('#xConf', 'EXCLUIR'); await a.toca('excluirConta'); await a.le('Sua conta foi excluída.');
+  assert.equal((await db.sql('select 1 from auth.users where id = $1', [x])).length, 0); const m = a.memoria(); for (const k of ['sessao', 'painel', 'fila', 'conta']) assert.ok(!m['lectio:' + k] || ['null', '[]'].includes(m['lectio:' + k]), k + ' ' + m['lectio:' + k]);
+  const b = await aparelho(y, {caminho: '/#grupo'}); await b.le('Gina'); assert.ok(!b.texto('#tela').includes('Fábio')); await b.le('1ponto'); await b.toca('cuidar'); assert.ok(b.el('convidar'), 'Gina agora cuida do grupo');
+  const c = await aparelho(null, {caminho: '/#excluir'}); await c.le('Entre na conta que você quer excluir.'); assert.equal(c.d.querySelector('#eNome'), null); assert.ok(g); assert.deepEqual([...a.erros, ...b.erros, ...c.erros], []);
+});
+
 /* ---------- versão nova com o app aberto ---------- */
 // O service worker de mentira avisa que outra versão assumiu; o jsdom não recarrega, então contamos os pedidos de recarregar.
 const comVersao = (controla = true) => { const v = {}; v.prepara = w => { v.sw = Object.assign(new w.EventTarget(), {controller: controla ? {} : null, getRegistration: async () => null, register: async () => null, ready: Promise.resolve()}); Object.defineProperty(w.navigator, 'serviceWorker', {value: v.sw}); v.chega = () => v.sw.dispatchEvent(new w.Event('controllerchange')); }; return v; };

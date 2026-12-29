@@ -11,6 +11,7 @@ App web de desafio de leitura entre amigos, instalável no iPhone e no Android.
 - `supabase/migrations/`: tabelas, regras de acesso e cálculo dos pontos. Leitura por RLS; gravação só por função, que confere quem pede.
 - `supabase/functions/buscar-livros/`: busca no Google Books quando há a chave (segredo `GOOGLE_BOOKS_KEY`) e, sem ela ou se o Google falhar, no Open Library, que é aberto e pede uso leve: só buscas feitas por pessoas.
 - `supabase/functions/avisar/`: envia as notificações (Web Push) quando alguém registra uma leitura. O banco decide quem recebe: só o grupo, nunca quem leu, no máximo uma por hora de cada pessoa e só leitura de hoje. O par de chaves nasce na função e fica no cofre do Supabase (Vault), nunca aqui.
+- `supabase/functions/excluir-conta/`: apaga a conta de quem pede, com as fotos. Antes, o banco passa adiante os grupos que a pessoa criou, para os pontos dos outros ficarem. Não apague contas pelo painel do Supabase: ali o grupo de quem criou iria junto.
 - `testes/`: regras, acesso, catálogo e telas (jsdom + Postgres). `ferramentas/servidor-local.mjs` imita o Supabase só para teste.
 
 ```
@@ -27,6 +28,9 @@ npm run local      # app em http://localhost:5173/lectio/ com pessoas de exemplo
 Três telas: Hoje (o registro já aberto na página que cumpre a meta), Grupo (colocação e mural) e Livros; o perfil abre pelo avatar do topo. Foto e frase vêm depois do registro. “Corrigir” desfaz a leitura inteira, por isso a função `avisar` espera 30 segundos antes de notificar. Quem abre um convite vê nome do grupo, criador, número de leitores e meta antes de ter conta (`espiar_convite`, a única função aberta a quem não entrou). `google: true` em `web/config.js` põe o botão do Google em primeiro lugar.
 
 Meta do dia cumprida = 1 ponto, no máximo N por semana (de segunda a domingo). Páginas a mais não pontuam; sessões do dia somam; foto é opcional. Empate em primeiro: todos ganham o troféu. A sequência de semanas conta por semana completa. O Day streak conta dias seguidos com qualquer leitura não anulada, mesmo abaixo da meta; hoje sem ler ainda não quebra. O dia vira à meia-noite do grupo. Uma leitura feita sem internet vale no dia em que foi feita, se chegar em até 48 horas e antes do fim do desafio.
+
+## Denunciar e bloquear
+Bloquear esconde frases, comentários e fotos nos dois sentidos; nome, pontos e livro continuam na colocação. Denúncia vai para os admins do grupo; contra um admin ou contra o grupo, só para quem cuida do app. Essa pessoa precisa estar em `privado.operadores` (id da conta, à mão, no painel do Supabase). Os endereços `#excluir` e `#denuncias` abrem direto essas telas.
 
 ## Entrada
 Conta com e-mail e senha, ou Google. O nome digitado no cadastro vira o nome no grupo. O mesmo e-mail nas duas entradas cai na mesma conta.
