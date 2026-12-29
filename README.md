@@ -32,4 +32,5 @@ O app pergunta ao Supabase se o Google está ligado e avisa quando não está. F
 1. Google: cliente OAuth com retorno em `https://nmbzotxeqwalkykrbtwl.supabase.co/auth/v1/callback`, colado em Authentication > Providers > Google.
 2. Endereço do app em Authentication > URL Configuration: `https://feliperamiresterrazas.github.io/lectio/` em Site URL e também em Redirect URLs.
 3. `GOOGLE_BOOKS_KEY` nos segredos das Edge Functions (reforço; a busca já funciona sem ela).
-4. Notificações: aplicar a migração `lectio_notificacoes`, publicar a função `avisar` e só então passar `notificacoes` para `true` em `web/config.js`. No iPhone, só chegam com o app na tela de início (iOS 16.4 ou mais novo).
+
+Notificações: ligadas. Dependem da função `avisar` publicada; `notificacoes: false` em `web/config.js` esconde tudo. No iPhone, só chegam com o app na tela de início (iOS 16.4 ou mais novo).
