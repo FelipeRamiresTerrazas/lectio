@@ -20,7 +20,7 @@ let ui = {aba:'hoje', lista:'lendo', busca:'', pilha:[]}, modo = Guarda.le('modo
 const ent = {modo:null, nome:'', email:''}; // tela de entrada: o que já foi digitado (a senha nunca fica guardada)
 let desfaz = null, relogio = 0, novo = false;
 let chamado = null; // o convite, visto antes de haver conta: {cod, v}
-const reg = {dia:null, livro:null, ate:null, feito:null, aberto:false, frase:null, desde:null}; // o registro, que mora na tela Hoje
+const reg = {dia:null, livro:null, ate:null, feito:null, aberto:false, frase:null, onde:null, ondeDe:null}; // o registro, que mora na tela Hoje
 
 /* ---------- o que veio do servidor, arrumado para as telas ---------- */
 function monta(j){
@@ -222,6 +222,9 @@ const entrada = () => {
 };
 
 /* ---------- Hoje: o registro já está aberto ---------- */
+const partida = id => (Guarda.le('partida') || {})[id];
+const marcaPartida = (id, n) => Guarda.poe('partida', {...Guarda.le('partida'), [id]:n});
+const falta1a = id => partida(id) === progresso(id); // já disse de onde parte e ainda não registrou nada dali em diante
 const inacabado = id => S.meu[id] && S.meu[id].pag < S.meu[id].total;
 const livroDaVez = () => inacabado(reg.livro) && listaDe(reg.livro) === 'lendo' ? reg.livro : S.estante.lendo.find(inacabado) || null;
 const metaHoje = () => fase() === 'valendo' ? metaDe(S.hoje) : 10;
@@ -232,7 +235,6 @@ const bateu = () => fase() === 'valendo' && pagsDia(EU,S.hoje) >= metaHoje();
 function frasePagina(c){
   if (c.ate > c.total) return diz`Este livro tem ${pgs(c.total)}.`;
   if (c.lidas <= 0) return diz`Você parou na ${c.ini}. Até onde foi hoje?`;
-  const de = desdeOnde(c); if (de !== null) return diz`Da ${de} à ${c.ate}: ${pgs(c.ate - de)} hoje.`;
   if (estranha(c)) return diz`Você leu ${pgs(c.lidas)} hoje?`;
   const fim = c.ate === c.total ? diz`Você termina o livro. ` : '';
   if (!valeNo(S, c.id, S.grupo)) return diz`${fim}Não vale em ${esc(S.grupo.nome)}: conta no livro e no Day streak.`;
@@ -242,22 +244,40 @@ function frasePagina(c){
 }
 // Livro ainda na primeira página e um número grande: quase sempre é um livro que a pessoa já vinha lendo. Antes de contar tudo como de hoje, perguntamos.
 const estranha = c => c.vale && !c.ini && c.lidas > Math.max(50, 3 * metaHoje());
-const desdeOnde = c => reg.ate !== null && reg.desde !== null && c.vale && !c.ini ? Math.min(reg.desde, c.ate - 1) : null; // a página em que começou hoje, quando a pessoa disse que já estava lendo
+const ondeNum = () => reg.onde === null || reg.onde === '' ? null : Number(reg.onde);
 const rotuloReg = c => c.vale ? diz`Registrar ${pgs(c.lidas)}` : diz`Registrar`;
 function cartaoRegistro(){
   const id = livroDaVez();
-  if (!id) return `<section class="cartao"><h2>${diz`Que livro você está lendo?`}</h2><p class="fraco">${diz`Escolha uma vez. Depois é só dizer até que página foi.`}</p>${bt('escolher',`${ic('busca')}${diz`Buscar livro`}`,'cheio largo')}</section>`;
+  if (!id) return `<section class="cartao"><h2>${diz`Que livro você está lendo?`}</h2><p class="fraco">${diz`Pode ser um livro novo ou um que você já começou.`}</p>${bt('escolher',`${ic('busca')}${diz`Buscar livro`}`,'cheio largo')}</section>`;
   const c = contaReg(), b = livro(id);
+  if (reg.onde !== null && reg.ondeDe !== id) reg.onde = null; // o número digitado era de outro livro
+  if (reg.onde !== null || !c.ini && partida(id) === undefined) return cartaoPartida(c, b);
   return `<section class="cartao" aria-label="${diz`Registrar leitura`}"><button class="qual" data-a="escolher" aria-label="${diz`${esc(b.titulo)}. Trocar de livro`}">${capa(b,46)}<span class="cresce"><b>${esc(b.titulo)}</b><small>${c.ini ? diz`Parou na ${c.ini} de ${c.total}` : diz`${pgs(c.total)}, do início`}</small></span><span class="trocar">${diz`Trocar`}</span></button>
-    <div><label for="regAte">${desdeOnde(c) === null ? diz`Li até a página` : diz`Hoje comecei na página`}</label><div class="passo">${icone('regMenos','menos',diz`Uma página a menos`)}<input type="text" id="regAte" data-i="regAte" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" enterkeyhint="done" value="${desdeOnde(c) ?? c.ate}">${icone('regMais','mais',diz`Uma página a mais`)}</div><p class="conta" id="regConta" aria-live="polite">${frasePagina(c)}</p></div>
+    <div><label for="regAte">${diz`Hoje li até a página`}</label><div class="passo">${icone('regMenos','menos',diz`Uma página a menos`)}<input type="text" id="regAte" data-i="regAte" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" enterkeyhint="done" value="${c.ate}">${icone('regMais','mais',diz`Uma página a mais`)}</div><p class="conta" id="regConta" aria-live="polite">${frasePagina(c)}</p></div>
     <div id="regBotoes" style="display:grid;gap:inherit">${botoesReg(c)}</div></section>`;
 }
 function botoesReg(c){
-  const de = desdeOnde(c);
-  if (de !== null) return `${bt('registrarDe',diz`Registrar ${pgs(c.ate - de)}`,'cheio largo')}<div class="miudos"><button data-a="soPagina">${diz`Ainda não li hoje`}</button><button data-a="desdeNao">${diz`Voltar`}</button></div>`;
-  if (estranha(c)) return `${bt('jaLia',diz`Não, já estava lendo`,'cheio largo')}${bt('registrar',diz`Sim, li ${c.lidas} hoje`,'fino largo')}`;
-  return `${bt('registrar',rotuloReg(c),'cheio largo','',c.vale ? '' : 'disabled')}<div class="miudos">${c.ini ? '' : `<button data-a="acertar" data-v="${esc(c.id)}">${diz`Já tinha começado`}</button>`}<button data-a="regFim">${diz`Terminei o livro`}</button></div>`;
+  if (estranha(c)) return `${bt('partidaSim',diz`Não, já estava lendo`,'cheio largo')}${bt('registrar',diz`Sim, li ${c.lidas} hoje`,'fino largo')}`;
+  const mais = c.ate > c.total ? `<button data-a="outroTotal" data-v="${esc(c.id)}">${diz`Minha edição tem outro total`}</button>` : `${falta1a(c.id) ? `<button data-a="partidaSim">${diz`Mudar onde eu estava`}</button>` : ''}<button data-a="regFim">${diz`Terminei o livro`}</button>`;
+  return `${bt('registrar',rotuloReg(c),'cheio largo','',c.vale ? '' : 'disabled')}${falta1a(c.id) && c.vale ? `<p class="fraco conta">${diz`Ainda não leu hoje? Volte aqui quando ler.`}</p>` : ''}<div class="miudos">${mais}</div>`;
 }
+// Uma vez por livro, antes do primeiro registro: novo ou já começado? Se já começado, em que página estava antes de hoje.
+function cartaoPartida(c, b){
+  const topo = `<button class="qual" data-a="escolher" aria-label="${diz`${esc(b.titulo)}. Trocar de livro`}">${capa(b,46)}<span class="cresce"><b>${esc(b.titulo)}</b><small>${pgs(c.total)}</small></span><span class="trocar">${diz`Trocar`}</span></button>`;
+  if (reg.onde === null) return `<section class="cartao">${topo}<h2>${diz`Você já estava lendo este livro?`}</h2>${bt('partidaNao',diz`Não, estou começando agora`,'fino largo')}${bt('partidaSim',diz`Sim, já estava lendo`,'fino largo')}</section>`;
+  return `<section class="cartao">${topo}<div><label for="regOnde">${diz`Em que página você estava antes de hoje?`}</label><div class="passo so"><input type="text" id="regOnde" data-i="regOnde" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" enterkeyhint="done" value="${esc(reg.onde)}"></div><p class="conta" id="ondeConta" aria-live="polite">${fraseOnde(c)}</p></div><div id="ondeBotoes" style="display:grid;gap:inherit">${botoesOnde(c)}</div></section>`;
+}
+function fraseOnde(c){
+  const n = ondeNum();
+  if (n !== null && n > c.total) return diz`Este livro tem ${pgs(c.total)}.`;
+  if (n !== null && n === c.total) return diz`É a última página: o livro vai para “Terminei”, sem ponto.`;
+  return diz`O que você leu antes não vale ponto. Daqui em diante, vale.`;
+}
+function botoesOnde(c){
+  const n = ondeNum();
+  return `${bt('partidaGuarda',diz`Continuar`,'cheio largo','',n !== null && n <= c.total ? '' : 'disabled')}<div class="miudos"><button data-a="partidaVolta">${diz`Voltar`}</button>${n > c.total ? `<button data-a="outroTotal" data-v="${esc(c.id)}">${diz`Minha edição tem outro total`}</button>` : ''}</div>`;
+}
+function mostraOnde(){ const c = contaReg(), b = $('#ondeBotoes'); if (!b) return; if (document.activeElement?.id !== 'regOnde') $('#regOnde').value = reg.onde; $('#ondeConta').innerHTML = fraseOnde(c); const h = botoesOnde(c); if (b.innerHTML !== h) b.innerHTML = h; } // sem trocar o botão debaixo do dedo
 function cartaoFeito(){
   const l = S.leituras.find(x => x.id === reg.feito), b = livro(l.livro), n = l.fora ? l.paginas : pagsDia(EU,S.hoje), eu = S.grupo ? lugar(EU) : {}, vale = fase() === 'valendo' && !l.fora, ok = !vale || bateu(), url = l.fotoLocal || l.foto;
   const junto = vale ? ranking().filter(r => r.pos === eu.pos && r.p.id !== EU && r.pts).map(r => r.p.nome) : [];
@@ -387,9 +407,9 @@ const folhas = {
   livro(f){
     const b = f.novo || livro(f.id), n = f.novo ? 0 : progresso(b.id), total = f.novo ? b.paginas : paginasDe(b.id), k = f.novo ? null : listaDe(b.id);
     return {t:diz`Livro`, c:`<div class="livro">${capa(b,96)}<div><h2>${esc(b.titulo)}</h2><p class="fraco">${esc(b.autor)}${total ? `<br>${n && n < total ? diz`página ${n} de ${total}` : pgs(total)}` : ''}${b.editora || b.ano ? `<br>${esc([b.editora,b.ano].filter(Boolean).join(', '))}` : ''}</p></div></div>
-      <div class="pilha"><p class="rot">${k ? diz`Está em` : diz`Guardar para depois`}</p><div class="chips">${LISTAS.filter(([v]) => k || v !== 'lendo').map(([v,t]) => `<button class="chip" data-a="guardar" data-v="${v}" aria-pressed="${k===v}">${t}</button>`).join('')}</div>
+      <div class="pilha"><p class="rot">${k ? diz`Está em` : diz`Guardar em uma lista`}</p><div class="chips">${LISTAS.filter(([v]) => k || v !== 'lendo').map(([v,t]) => `<button class="chip" data-a="guardar" data-v="${v}" aria-pressed="${k===v}">${t}</button>`).join('')}</div>
       ${k ? `<div class="miudos inicio"><button data-a="acertar" data-v="${esc(b.id)}">${diz`Acertar páginas`}</button><button data-a="frase" data-v="${esc(b.id)}">${diz`Frase do livro`}</button><button data-a="tirar" data-v="${esc(b.id)}">${diz`Tirar da estante`}</button></div>` : ''}</div>${k ? ondeVale(b.id) : ''}
-      ${lendoComigo(b)}`, p:k === 'terminei' ? '' : bt('lerAgora',k === 'lendo' ? diz`Registrar leitura` : diz`Ler este agora`,'vinho largo')};
+      ${lendoComigo(b)}`, p:k === 'terminei' ? '' : bt('lerAgora',k === 'lendo' ? diz`Registrar leitura` : diz`Estou lendo este`,'vinho largo')};
   },
   vale(f){
     const b = livro(f.id);
@@ -411,7 +431,7 @@ const folhas = {
     const b = f.novo || livro(f.id);
     return {t:f.acerta ? diz`Acertar páginas` : diz`Sua edição`, c:`<div class="linhaflex">${capa(b,56)}<div><h3>${esc(b.titulo)}</h3><small>${esc(b.autor)}</small></div></div>
       ${campo('ePag',diz`Quantas páginas tem a sua edição?`,'paginas',f.paginas,'type="number" inputmode="numeric" min="1" max="20000"')}
-      ${f.para === 'lendo' || f.acerta ? campo('eAtual',diz`Em que página você está?`,'atual',f.atual,'type="number" inputmode="numeric" min="0"') + `<small>${diz`O que você leu antes de usar o ${NOME} não vira ponto.`}</small>` : ''}<p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarEdicao',diz`Guardar`,'vinho largo')};
+      <small>${diz`É o número da última página do livro.`}</small>${f.acerta ? campo('eAtual',diz`Em que página você está?`,'atual',f.atual,'type="number" inputmode="numeric" min="0"') + `<small>${diz`O que você leu antes de usar o ${NOME} não vira ponto.`}</small>` : ''}<p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarEdicao',diz`Guardar`,'vinho largo')};
   },
   manual(f){
     return {t:diz`Cadastrar livro`, c:`${campo('mTitulo',diz`Título`,'titulo',f.titulo,'maxlength="200"')}${campo('mAutor',diz`Autor`,'autor',f.autor,'maxlength="200"')}${campo('mPag',diz`Número de páginas`,'paginas',f.paginas,'type="number" inputmode="numeric" min="1" max="20000"')}<p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarManual',diz`Continuar`,'vinho largo')};
@@ -783,11 +803,16 @@ const acoes = {
   lerEscolhe: v => usaLivro(v), lerAgora(){ const f = folhaAtual(); return usaLivro(f.id, f.novo); },
   regMais: () => regAnda(1), regMenos: () => regAnda(-1), regFim(){ reg.ate = contaReg().total; mostraReg(); },
   registrar: () => faz(registra),
-  // “Não, já estava lendo”: falta só saber onde começou hoje. O palpite é a meta do dia.
-  jaLia(){ const c = contaReg(); reg.desde = Math.max(1, c.ate - metaHoje()); pinta(); }, desdeNao(){ reg.desde = null; pinta(); },
-  registrarDe: () => faz(async () => { const c = contaReg(), de = desdeOnde(c); await Dados.rpc('guardar_livro',{p_livro:c.id, p_lista:'lendo', p_pagina:de}); await recarrega(); Object.assign(reg, {livro:c.id, ate:c.ate, desde:null}); await registra(); }),
-  soPagina: () => faz(async () => { const c = contaReg(), fim = c.ate === c.total; await Dados.rpc('guardar_livro',{p_livro:c.id, p_lista:fim ? 'terminei' : 'lendo', p_pagina:c.ate}); await recarrega(); Object.assign(reg, {ate:null, desde:null}); tudo(); avisa(fim ? diz`Guardado em “Terminei”` : diz`Livro na página ${c.ate}. Registre quando ler.`); }),
-  corrigir(){ reg.desde = null; const l = S.leituras.find(x => x.id === reg.feito); if (l) return tiraLeitura(l, () => { Object.assign(reg, {feito:null, livro:l.livro, ate:l.ate, aberto:true}); avisa(diz`Leitura desfeita. Ajuste e registre de novo.`); }); },
+  // Novo ou já começado: a resposta fica no aparelho; a página, quando há, vai para o livro sem virar leitura.
+  partidaNao(){ marcaPartida(livroDaVez(), 0); reg.ate = null; pinta(); },
+  partidaSim(){ const id = livroDaVez(); Object.assign(reg, {onde:progresso(id) ? String(progresso(id)) : '', ondeDe:id}); pinta(); $('#regOnde')?.focus({preventScroll:true}); },
+  partidaVolta(){ const id = livroDaVez(); reg.onde = null; if (!progresso(id)) Guarda.poe('partida', {...Guarda.le('partida'), [id]:undefined}); pinta(); },
+  partidaGuarda: () => faz(async () => {
+    const c = contaReg(), n = ondeNum(), fim = n === c.total; if (n === null || n > c.total) return;
+    if (n !== c.ini){ await Dados.rpc('guardar_livro',{p_livro:c.id, p_lista:fim ? 'terminei' : 'lendo', p_pagina:n}); await recarrega(); }
+    if (!fim) marcaPartida(c.id, n); if (!(reg.ate > n)) reg.ate = null; reg.onde = null; tudo(); if (fim) avisa(diz`Guardado em “Terminei”`);
+  }),
+  corrigir(){ const l = S.leituras.find(x => x.id === reg.feito); if (l) return tiraLeitura(l, () => { if (!l.de && partida(l.livro) === undefined) marcaPartida(l.livro, 0); Object.assign(reg, {feito:null, livro:l.livro, ate:l.ate, aberto:true}); avisa(diz`Leitura desfeita. Ajuste e registre de novo.`); }); },
   lerMaisUm(){ Object.assign(reg, {feito:null, ate:null, aberto:true}); pinta(); },
   verFoto: v => abre('foto',{id:v}),
   tirarFoto: v => poeFoto(v, null),
@@ -806,14 +831,16 @@ const acoes = {
     });
   },
   acertar(v){ abre('edicao',{id:v, acerta:true, para:listaDe(v), paginas:paginasDe(v) || '', atual:progresso(v)}); },
+  outroTotal(v){ abre('edicao',{id:v, soTotal:true, para:'lendo', paginas:''}); },
   salvarEdicao(){
-    const f = folhaAtual(), n = inteiro(f.paginas), at = f.para === 'lendo' || f.acerta ? inteiro(f.atual || 0) : null;
+    const f = folhaAtual(), n = inteiro(f.paginas), at = f.acerta ? inteiro(f.atual || 0) : null;
     if (!(n > 0 && n <= 20000)) return erroNaFolha(diz`Informe o número de páginas.`);
+    if (f.soTotal && n <= progresso(f.id)) return erroNaFolha(n < progresso(f.id) ? diz`A página atual passa do fim do livro.` : diz`Se já terminou, guarde em “Terminei”.`);
     if (at !== null && !(at >= 0 && at <= n)) return erroNaFolha(diz`A página atual passa do fim do livro.`);
     if (at === n && f.para !== 'terminei') return erroNaFolha(diz`Se já terminou, guarde em “Terminei”.`);
     return faz(async () => {
       const id = await meuLivro(f.novo || livro(f.id)); await Dados.rpc('guardar_livro',{p_livro:id, p_lista:f.para, p_paginas:n, p_pagina:at}); await recarrega();
-      ui.pilha.pop(); ui.busca = ''; ui.lista = f.para; if (reg.livro === id || livroDaVez() === id) reg.ate = null;
+      ui.pilha.pop(); if (f.soTotal) return tudo(); ui.busca = ''; ui.lista = f.para; if (reg.livro === id || livroDaVez() === id) reg.ate = null;
       if (f.para === 'lendo' && !f.acerta) return abreRegistro(id);
       if (!f.acerta) troca('livro',{id}); tudo(); avisa(f.acerta ? diz`Páginas acertadas` : diz`Guardado em “${nomeLista(f.para)}”`);
     });
@@ -985,7 +1012,7 @@ const acoes = {
   apagarPost(v){ abre('confirma',{t:diz`Apagar frase`, texto:diz`A frase e os comentários dela somem do mural para todos.`, botao:diz`Apagar`, faz:() => pede('apagar_trecho',{p_id:v},() => { fecha(); avisa(diz`Frase apagada`); })}); },
 };
 // Livro da vez: escolher já deixa pronto para registrar. Livro novo entra do início, com as páginas do catálogo.
-function abreRegistro(id){ Object.assign(reg, {livro:id, ate:null, desde:null, feito:null, aberto:true}); ui.busca = ''; fecha(); tudo(); ir('hoje'); if (semMarca(id).length) acoes.vale(id); }
+function abreRegistro(id){ Object.assign(reg, {livro:id, ate:null, onde:null, feito:null, aberto:true}); ui.busca = ''; fecha(); tudo(); ir('hoje'); if (semMarca(id).length) acoes.vale(id); }
 function usaLivro(id, novoLivro){
   if (novoLivro ? !novoLivro.paginas : !paginasDe(id)) return abre('edicao',{novo:novoLivro, id, para:'lendo', atual:0}); // sem o total não dá para registrar
   return faz(async () => {
@@ -995,9 +1022,9 @@ function usaLivro(id, novoLivro){
   });
 }
 // Mexe no número sem redesenhar a tela, para o teclado e o dedo no botão ficarem onde estão.
-function mostraReg(){ const c = contaReg(), b = $('#regBotoes'); if (!b) return; if (document.activeElement?.id !== 'regAte') $('#regAte').value = desdeOnde(c) ?? c.ate; $('#regConta').innerHTML = frasePagina(c); const h = botoesReg(c), foco = b.contains(document.activeElement); if (b.innerHTML !== h) b.innerHTML = h; if (foco) $('#regBotoes button:not([disabled])')?.focus({preventScroll:true}); }
+function mostraReg(){ const c = contaReg(), b = $('#regBotoes'); if (!b) return; if (document.activeElement?.id !== 'regAte') $('#regAte').value = c.ate; $('#regConta').innerHTML = frasePagina(c); const h = botoesReg(c), foco = b.contains(document.activeElement); if (b.innerHTML !== h) b.innerHTML = h; if (foco) $('#regBotoes button:not([disabled])')?.focus({preventScroll:true}); }
 let segurou = false, segura = 0; // segurar o + ou o − anda rápido
-function passoReg(n){ const c = contaReg(), de = desdeOnde(c); if (de !== null) reg.desde = Math.min(c.ate - 1, Math.max(0, de + n)); else reg.ate = Math.min(c.total, Math.max(c.ini, c.ate + n)); mostraReg(); }
+function passoReg(n){ const c = contaReg(); reg.ate = Math.min(c.total, Math.max(c.ini, c.ate + n)); mostraReg(); }
 function regAnda(n){ if (segurou) segurou = false; else passoReg(n); }
 // Desfaz a leitura por inteiro: no aparelho, se ainda não foi; no servidor, com a página, os pontos e a foto.
 function tiraLeitura(l, depois){
@@ -1017,7 +1044,8 @@ function ajusta(c,d){ const x = folhaAtual().d, lim = {meta:[1,500],freq:[1,7],s
 const digita = {
   busca(v){ ui.busca = v; const m = () => { if (ui.aba === 'estante' && $('#resultados')) $('#resultados').innerHTML = estanteMiolo(); }; procura(v, m); m(); },
   buscaLer(v){ const f = folhaAtual(); f.q = v; const m = () => { if (folhaAtual() === f && $('#resLer')) $('#resLer').innerHTML = lerLista(f); }; procura(v, m); m(); },
-  regAte(v){ v = Number(v.replace(/\D/g,'')) || 0; if (desdeOnde(contaReg()) !== null) reg.desde = v; else reg.ate = v; mostraReg(); },
+  regAte(v){ v = Number(v.replace(/\D/g,'')) || 0; reg.ate = v; mostraReg(); },
+  regOnde(v){ reg.onde = v.replace(/\D/g,''); mostraOnde(); },
   campo(v,e){ folhaAtual()[e.dataset.c] = v; },
   ent(v,e){ ent[e.dataset.c] = v; },
   frase(v){ folhaAtual().t.frase = v; $('#previa').innerHTML = previa(folhaAtual().t); },
@@ -1027,7 +1055,7 @@ const digita = {
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) acoes[b.dataset.a]?.(b.dataset.v, b); else if (e.target.id === 'folha') fecha(); });
 document.addEventListener('input', e => digita[e.target.dataset?.i]?.(e.target.value, e.target));
-document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.target.form) return; e.preventDefault(); if (e.target.id === 'regAte') e.target.blur(); else if (e.target.id === 'com') acoes.enviarCom(); else if (e.target.closest('#folha') && e.target.type !== 'search') $('#folha .fpe .vinho:not([disabled])')?.click(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.target.form) return; e.preventDefault(); if (['regAte','regOnde'].includes(e.target.id)) e.target.blur(); else if (e.target.id === 'com') acoes.enviarCom(); else if (e.target.closest('#folha') && e.target.type !== 'search') $('#folha .fpe .vinho:not([disabled])')?.click(); });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'formE') enviaEntrada(); });
 async function leGoodreads(campoG){
   const f = folhaAtual(), arq = campoG.files[0]; campoG.value = ''; erroNaFolha('');
@@ -1050,8 +1078,8 @@ document.addEventListener('change', async e => {
   }catch(x){ console.error(x); avisa(diz`Não consegui abrir essa foto`); }
   finally{ fotoIndo = false; }
 });
-document.addEventListener('focusin', e => { if (e.target.id === 'regAte') setTimeout(() => e.target.select(), 0); }); // digitar já troca o número
-document.addEventListener('focusout', e => { if (e.target.id === 'regAte') setTimeout(mostraReg, 0); });
+document.addEventListener('focusin', e => { if (['regAte','regOnde'].includes(e.target.id)) setTimeout(() => e.target.select(), 0); }); // digitar já troca o número
+document.addEventListener('focusout', e => { if (e.target.id === 'regAte') setTimeout(mostraReg, 0); else if (e.target.id === 'regOnde') setTimeout(mostraOnde, 0); });
 document.addEventListener('pointerdown', e => {
   const b = e.target.closest('[data-a=regMais],[data-a=regMenos]'); clearTimeout(segura); clearInterval(segura); segurou = false; if (!b) return;
   const n = b.dataset.a === 'regMais' ? 1 : -1; segura = setTimeout(() => { segura = setInterval(() => { segurou = true; passoReg(n); }, 70); }, 380);
@@ -1078,7 +1106,7 @@ function daParaTrocar(){
   if (ocupado || fotoIndo || !Dados.parado || ui.pilha.length || $('#folha').open || $('#aviso').classList.contains('on') || document.activeElement?.matches('input,textarea')) return false;
   if (estado === 'entrar') return !erroEntrada && ['criar','entrar'].includes(modoAtual()) && ![...document.querySelectorAll('#formE input')].some(i => i.value);
   if (estado !== 'dentro') return estado === 'parado';
-  return !ui.busca && reg.ate === null && !reg.aberto && (!reg.feito || bateu()) && (!reg.livro || livroDaVez() === (S.estante.lendo.find(inacabado) || null));
+  return !ui.busca && reg.ate === null && reg.onde === null && !reg.aberto && (!reg.feito || bateu()) && (!reg.livro || livroDaVez() === (S.estante.lendo.find(inacabado) || null));
 }
 Versao.quando(daParaTrocar);
 

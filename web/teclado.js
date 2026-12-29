@@ -23,7 +23,7 @@ const Teclado = (() => {
     const folha = e.closest('dialog'), r = x => x.getBoundingClientRect(), eu = r(e);
     const rola = folha ? (document.body.classList.contains('apertado') ? folha : e.closest('.fcorpo')) : null, area = rola ? r(rola) : null;
     const cima = Math.max(v.offsetTop, area ? area.top : 0) + 12, baixo = Math.min(v.offsetTop + v.height, area ? area.bottom : Infinity) - 12;
-    const botao = folha ? null : e.id === 'regAte' ? document.querySelector('#regBotoes .bt') : e.form?.querySelector('.bt.cheio');
+    const botao = folha ? null : ['regAte','regOnde'].includes(e.id) ? document.querySelector('#regBotoes .bt,#ondeBotoes .bt') : e.form?.querySelector('.bt.cheio');
     let topo = eu.top, fim = eu.bottom; const rotulo = e.labels?.[0]; if (rotulo) topo = Math.min(topo, r(rotulo).top);
     if (botao && r(botao).bottom - topo <= baixo - cima) fim = Math.max(fim, r(botao).bottom);
     // A busca vai para o alto: o que importa são os resultados, logo abaixo. Um campo maior que o espaço começa pelo começo.

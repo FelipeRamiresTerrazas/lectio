@@ -236,8 +236,9 @@ body.ocupado .entrada :is(.cheio,.google){opacity:.6}
 .campo .cartao small,.campo .cartao .fraco{color:var(--fraco)}.campo .cartao :focus-visible{outline-color:var(--vinho)}
 .qual{display:flex;align-items:center;gap:12px;width:100%;line-height:1.3}.qual b,.qual small{display:block}.qual .cresce b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .trocar{color:var(--vinho);font-weight:600;font-size:15px;min-height:44px;display:inline-flex;align-items:center;padding-inline:8px 2px}
-.cartao label[for=regAte]{text-align:center;font-weight:500}.cartao .passo{grid-template-columns:56px minmax(0,1fr) 56px}.cartao .passo .redondo{width:56px;height:56px;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.cartao label[for=regAte],.cartao label[for=regOnde]{text-align:center;font-weight:500}.cartao .passo{grid-template-columns:56px minmax(0,1fr) 56px}.cartao .passo .redondo{width:56px;height:56px;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .cartao .passo input{font-size:56px;line-height:1;min-height:66px;width:100%}.conta{text-align:center;min-height:24px}
+.cartao .passo.so{grid-template-columns:minmax(0,160px);justify-content:center}.cartao .passo.so input{border-bottom:2px solid var(--borda);border-radius:0}
 .cartao .cheio{min-height:56px;font-size:18px}.campo .cartao .bt.fino{border-color:var(--borda);cursor:pointer}.bt.corrige{min-height:44px;padding:8px 14px;font-size:15px;flex:none}.corrige .ic{width:20px;height:20px}
 .miudos{display:flex;justify-content:center;flex-wrap:wrap;gap:0 22px;margin-block:-6px}.miudos button{min-height:44px;color:var(--vinho);font-weight:500;font-size:15px}.miudos.inicio{justify-content:start;margin:0}
 .feito h2{font-size:25px}.selo{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--marca);color:var(--tinta);flex:none}.selo .ic{width:30px;height:30px;stroke-width:2.4}
