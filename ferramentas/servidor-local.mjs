@@ -84,8 +84,8 @@ export async function sobe(db, porta = 0){
       }
       if (parte === 'functions' && resto === 'avisar'){
         const b = JSON.parse(corpo); if (b.acao === 'chave') return manda(200, {chave: 'B' + 'k'.repeat(86)});
-        const [{v}] = await db.como(eu, 'select public.preparar_aviso($1, $2) v', [b.leitura, eu], 'service_role'); if (v) est.avisos.push(v);
-        return manda(200, {enviados: v?.aparelhos.length || 0});
+        setTimeout(async () => { const [{v}] = await db.como(eu, 'select public.preparar_aviso($1, $2) v', [b.leitura, eu], 'service_role'); if (v) est.avisos.push(v); }, est.espera || 0); // a de verdade espera 30 segundos
+        return manda(202, {espera: 30});
       }
       if (parte === 'functions'){ est.buscas++; const {q} = JSON.parse(corpo); return manda(200, {livros: est.falta ? [] : LIVROS.filter(b => (b.titulo + b.autor).toLowerCase().includes(q.toLowerCase())), falta: est.falta}); }
       // fotos

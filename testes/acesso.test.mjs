@@ -29,8 +29,21 @@ test('toda tabela tem RLS ligada e nenhuma aceita gravação direta', async () =
 test('sem login não se lê nem se chama nada', async () => {
   for (const t of TABELAS) await falha(db.como(null, `select * from public.${t}`, [], 'anon'), /permission denied/);
   const fns = await db.sql(`select p.oid::regprocedure::text f from pg_proc p where p.pronamespace in ('public'::regnamespace, 'privado'::regnamespace) and has_function_privilege('anon', p.oid, 'execute') and p.proname <> 'agora'`);
-  assert.deepEqual(fns, []);
+  assert.deepEqual(fns, [{f: 'espiar_convite(text)'}]); // a única aberta: o convite se apresenta a quem tem o código
   await falha(db.como(null, 'select public.carregar()', []), /Entre na sua conta/);
+});
+test('convite sem conta: só com o código certo, e só o necessário', async () => {
+  const cod = (await db.sql('select codigo from public.convites where grupo = $1', [G]))[0].codigo, espia = async (c, papel = 'anon') => (await db.como(null, 'select public.espiar_convite($1) v', [c], papel))[0].v;
+  const v = await espia(cod); assert.deepEqual(Object.keys(v).sort(), ['avatar', 'cor', 'criador', 'meta', 'nome', 'pessoas', 'so_quem_criou']); assert.ok(!JSON.stringify(v).match(/[0-9a-f]{8}-[0-9a-f]{4}/), 'nenhum código interno');
+  assert.deepEqual(await espia(` ${cod.toUpperCase()} `), v); for (const c of ['', null, cod.slice(0, 19), '%', cod.replace(/.$/, x => x === '0' ? '1' : '0')]) assert.equal(await espia(c), null, String(c));
+  await falha(db.como(null, 'select privado.por_foto(gen_random_uuid(), null)', [], 'anon'), /permission denied/); await falha(db.como(null, 'select public.por_foto(gen_random_uuid(), null)', [], 'anon'), /permission denied/);
+  const dono = (await db.sql('select criador from public.grupos where id = $1', [G]))[0].criador; assert.equal(v.criador, (await db.sql('select nome from public.perfis where id = $1', [dono]))[0].nome);
+});
+test('foto depois da leitura: só na própria, só na própria pasta, e nunca numa anulada', async () => {
+  const [{pessoa: q}] = await db.sql('select pessoa from public.leituras where id = $1', [leitura]), p = f => db.rpc(q, 'por_foto', {p_id: leitura, p_foto: f}), ve = async () => (await db.sql('select foto from public.leituras where id = $1', [leitura]))[0].foto, antes = await ve();
+  await p(`${q}/${leitura}-0a1b2c3d.jpg`); assert.equal(await ve(), `${q}/${leitura}-0a1b2c3d.jpg`); await p(`${q}/${leitura}.jpg`); await p(null); assert.equal(await ve(), null);
+  for (const f of ['', 'x', `${fora}/${leitura}.jpg`, `${q}/${fora}.jpg`, `${q}/${leitura}.png`, `${q}/${leitura}-0a1b2c3d.jpg/../x`, `${q}/${leitura}.jpg\n`, `${q}/../${fora}/${leitura}.jpg`]) await falha(p(f), /Foto inválida/);
+  await falha(db.rpc(fora, 'por_foto', {p_id: leitura, p_foto: null}), /não encontrada/); await db.sql('update public.leituras set foto = $2 where id = $1', [leitura, antes]);
 });
 test('quem não é do grupo não vê nada dele', async () => {
   for (const t of TABELAS){ const r = await db.como(fora, `select * from public.${t}`); assert.equal(r.length, t === 'perfis' ? 1 : 0, t); }

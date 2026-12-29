@@ -22,6 +22,8 @@ npm run local      # app em http://localhost:5173/lectio/ com pessoas de exemplo
 `.github/workflows/publicar.yml` publica só a pasta `web/` no GitHub Pages a cada mudança nela na `main`. Em Settings > Pages, a origem precisa ser "GitHub Actions". O app usa caminhos relativos e funciona em qualquer pasta ou domínio. Outros sites da mesma conta em `github.io` dividem o mesmo domínio com ele, então tudo o que ele guarda no aparelho começa com `lectio`.
 
 ## Regras do desafio
+Três telas: Hoje (o registro já aberto na página que cumpre a meta), Grupo (colocação e mural) e Livros; o perfil abre pelo avatar do topo. Foto e frase vêm depois do registro. “Corrigir” desfaz a leitura inteira, por isso a função `avisar` espera 30 segundos antes de notificar. Quem abre um convite vê nome do grupo, criador, número de leitores e meta antes de ter conta (`espiar_convite`, a única função aberta a quem não entrou). `google: true` em `web/config.js` põe o botão do Google em primeiro lugar.
+
 Meta do dia cumprida = 1 ponto, no máximo N por semana (de segunda a domingo). Páginas a mais não pontuam; sessões do dia somam; foto é opcional. Empate em primeiro: todos ganham o troféu. A sequência de semanas conta por semana completa. O Day streak conta dias seguidos com qualquer leitura não anulada, mesmo abaixo da meta; hoje sem ler ainda não quebra. O dia vira à meia-noite do grupo. Uma leitura feita sem internet vale no dia em que foi feita, se chegar em até 48 horas e antes do fim do desafio.
 
 ## Entrada

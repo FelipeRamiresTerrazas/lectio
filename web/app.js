@@ -19,6 +19,8 @@ let S = null, EU = null, estado = 'abrindo', erroEntrada = '', semRede = false, 
 let ui = {aba:'hoje', lista:'lendo', busca:'', pilha:[]}, modo = Guarda.le('modo') || 'auto', corApp = Aparencia.valida(Guarda.le('cor'));
 const ent = {modo:null, nome:'', email:''}; // tela de entrada: o que já foi digitado (a senha nunca fica guardada)
 let desfaz = null, relogio = 0, novo = false;
+let chamado = null; // o convite, visto antes de haver conta: {cod, v}
+const reg = {dia:null, livro:null, ate:null, feito:null, aberto:false, frase:null}; // o registro, que mora na tela Hoje
 
 /* ---------- o que veio do servidor, arrumado para as telas ---------- */
 function monta(j){
@@ -32,7 +34,9 @@ function monta(j){
     if (diaNoFuso(x.quando, j.grupo?.fuso || 'America/Sao_Paulo') === j.hoje && !s.dias[j.eu]?.hoje) s.dias[j.eu] = {n:(s.dias[j.eu]?.n || 0) + 1, hoje:true};
     e.pag = x.ate; const para = x.ate === e.total ? 'terminei' : 'lendo';
     if (e.lista !== para){ s.estante[e.lista] = s.estante[e.lista].filter(id => id !== x.livro); s.estante[para].push(x.livro); e.lista = para; }
+    e.quando = x.quando;
   }
+  s.estante.lendo.sort((a,b) => new Date(s.meu[b].quando) - new Date(s.meu[a].quando)); // o último mexido vem primeiro, aqui, no registro e na colocação
   return s;
 }
 const pessoa = id => S.pessoas.find(p => p.id === id) || {id, nome:id === EU ? 'Você' : 'Alguém', cor:'#cccccc', pontos:[], seq:0};
@@ -72,16 +76,12 @@ const icone = (a,n,rot,v='',extra='') => `<button class="redondo" data-a="${a}" 
 const diasDe = id => S.dias[id] || {n:0, hoje:false};
 const streakTexto = id => `Day streak ${diasDe(id).n}`;
 const semanasTexto = n => n ? `meta completa há ${plural(n,'semana','semanas')}` : '';
-function streakVisual(){
-  const {n,hoje} = diasDe(EU);
-  return `<p class="streak ${n ? 'on' : ''}">${ic('fogo')}<b>${n}</b><span>Day streak<small>${hoje ? (n === 1 ? 'Você leu hoje' : `${n} dias seguidos lendo`) : n ? `Leia hoje para chegar a ${n + 1}` : 'Leia hoje para começar'}</small></span></p>`;
-}
 const falta = (n,um,varios) => `${n === 1 ? 'Falta' : 'Faltam'} ${plural(n,um,varios)}`;
 const barra = (n,total) => `<span class="barra" style="display:block"><i style="width:${Math.min(100, n/total*100)}%"></i></span>`;
 
 /* ---------- peças ---------- */
 const escuro = () => modo === 'auto' ? matchMedia('(prefers-color-scheme:dark)').matches : modo === 'escuro';
-const topo = () => `<div class="topo"><span class="marca">Lectio</span>${icone('modoRapido', escuro()?'sol':'lua', escuro()?'Mudar para modo claro':'Mudar para modo escuro')}<button class="redondo" data-a="ir" data-v="perfil" aria-label="Seu perfil">${avatar(EU)}</button></div>`;
+const topo = (extra = '') => { const {n,hoje} = diasDe(EU); return `<div class="topo"><span class="marca">Lectio</span>${extra}<span class="chama ${hoje ? 'on' : ''}" role="img" aria-label="Day streak: ${plural(n,'dia seguido','dias seguidos')} lendo${hoje || !n ? '' : '. Leia hoje para continuar'}">${ic('fogo')}<b>${n}</b>${n === 1 ? 'dia' : 'dias'}</span><button class="redondo" data-a="ir" data-v="perfil" aria-label="Seu perfil e ajustes">${avatar(EU)}</button></div>`; };
 const faixa = () => { const n = S.leituras.filter(l => l.pendente).length; return n ? `<p class="faixa">${n === 1 ? '1 leitura guardada aqui' : `${n} leituras guardadas aqui`}, esperando a internet</p>` : semRede ? '<p class="faixa">Sem internet: você vê a última cópia</p>' : ''; };
 
 function semanaVisual(q){
@@ -96,10 +96,10 @@ function semanaVisual(q){
   <div class="tabua"><div class="dias">${SEMANA.map((s,i) => somaDias(seg,i) === S.hoje ? '<b>hoje</b>' : `<span>${s}</span>`).join('')}</div></div>`;
 }
 function linhaRanking(x){
-  const {p,pts,pos} = x, b = p.livro && livro(p.livro), d = S.desafio;
-  const fio = d ? p.pontos.map((n,s) => Array.from({length:d.freq},(_,i) => `<i class="${i<n?'on':''} ${s && !i?'corte':''}"></i>`).join('')).join('') : '';
-  return `<li><button class="lugar ${p.id===EU?'eu':''}" data-a="pessoa" data-v="${p.id}"><span class="pos" aria-label="${pts?`${pos}º lugar`:'sem pontos ainda'}">${pts?pos+'º':'·'}</span><span class="quem">${avatar(p.id)}${b ? capa(b,18) : ''}</span><span><strong>${esc(p.nome)}<small>${streakTexto(p.id)}</small></strong><small class="uma">${b ? esc(b.titulo) : 'sem livro aberto'}</small>${p.seq ? `<small class="uma">${semanasTexto(p.seq)}</small>` : ''}<span class="fio" aria-hidden="true">${fio}</span></span><span class="pts">${pts}<small>${pts===1?'ponto':'pontos'}</small></span></button></li>`;
+  const {p,pts,pos} = x, b = p.livro && livro(p.livro), n = pagsDia(p.id,S.hoje), dias = diasDe(p.id).n;
+  return `<li><button class="lugar ${p.id === EU ? 'eu' : ''}" data-a="pessoa" data-v="${p.id}"><span class="pos" aria-label="${pts ? `${pos}º lugar` : 'sem pontos ainda'}">${pts ? pos + 'º' : '·'}</span>${avatar(p.id)}<span><strong>${esc(p.nome)}${dias ? `<small class="fg" aria-label="Day streak ${dias}">${ic('fogo')}${dias}</small>` : ''}</strong><small class="uma">${n ? `<b class="leu">leu ${n} hoje</b> · ` : ''}${b ? esc(b.titulo) : 'sem livro aberto'}</small></span><span class="pts">${pts}<small>${pts === 1 ? 'ponto' : 'pontos'}</small></span></button></li>`;
 }
+const item = (a,n,t,sub = '',v = '') => `<button class="item" data-a="${a}" data-v="${esc(v)}">${ic(n)}<span class="cresce"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>${ic('vai')}</button>`;
 function livroLinha(id, sub, a='livro'){
   const b = livro(id), n = progresso(id), t = paginasDe(id);
   return `<button class="livro" data-a="${a}" data-v="${esc(id)}">${capa(b,72)}<span><h3>${esc(b.titulo)}</h3><small>${esc(b.autor)}</small>${sub ?? (n ? `${barra(n,t)}<small>página ${n} de ${t}</small>` : `<br><small>${pgs(t)}</small>`)}</span></button>`;
@@ -129,11 +129,11 @@ function cartaoAvisos(){
   if (!S.grupo || Guarda.le('avisosNao') || Avisos.situacao(iphone, instalado()) !== 'desligados') return '';
   return `<section class="bloco"><h2>Saber quando alguém lê</h2><p>Receba uma notificação quando um amigo do grupo registrar uma leitura.</p>${bt('avisos','Ligar notificações','vinho largo')}${bt('avisosNao','Agora não','texto largo')}</section>`;
 }
-function secaoAparelho(){
+function aparelho(){
   const s = Avisos.situacao(iphone, instalado()), liga = ['ligados','desligados'].includes(s);
   const nota = {ligados:'Chega uma quando alguém do grupo registra uma leitura, no máximo uma por hora de cada pessoa.', desligados:'Uma quando alguém do grupo registra uma leitura.', bloqueados:`Estão bloqueadas para o Lectio neste aparelho. Para receber, libere nas ${iphone ? 'Notificações dos Ajustes do iPhone' : 'configurações do site, no navegador, ou nas notificações do app, nos ajustes do celular'}.`, instalar:'No iPhone, elas só chegam com o Lectio na tela do celular.', nao:'Este navegador não recebe notificações.'}[s];
-  if (s === 'embreve') return podeInstalar() ? `<section class="sec"><h2>Neste aparelho</h2>${botaoInstalar('fino largo')}</section>` : '';
-  return `<section class="sec"><h2>Neste aparelho</h2><button class="chave" role="switch" aria-checked="${s === 'ligados'}" data-a="avisos" ${liga ? '' : 'disabled'}><span><b>Notificações</b><br><small>${nota}</small></span></button>${botaoInstalar('fino largo')}</section>`;
+  if (s === 'embreve') return botaoInstalar('fino largo');
+  return `<button class="chave" role="switch" aria-checked="${s === 'ligados'}" data-a="avisos" ${liga ? '' : 'disabled'}><span><b>Notificações</b><br><small>${nota}</small></span></button>${botaoInstalar('fino largo')}`;
 }
 function cartaoInstalar(){
   if (!podeInstalar() || Guarda.le('instalarNao')) return cartaoAvisos();
@@ -146,13 +146,13 @@ const erroE = () => `<p class="erro" id="erroE" role="alert">${esc(erroEntrada)}
 const cEmail = () => `<div class="pilha"><label for="eEmail">E-mail</label><input id="eEmail" name="email" type="email" value="${esc(ent.email)}" data-i="ent" data-c="email" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="254" required aria-describedby="erroE"></div>`;
 const cSenha = (rot, nova) => `<div class="pilha"><label for="eSenha">${rot}</label><div class="senha"><input id="eSenha" name="password" type="password" autocomplete="${nova ? 'new' : 'current'}-password" autocapitalize="none" spellcheck="false" maxlength="72" ${nova ? 'minlength="8"' : ''} required aria-describedby="erroE${nova ? ' dSenha' : ''}"><button type="button" data-a="verSenha" aria-pressed="false" aria-label="Mostrar a senha">Mostrar</button></div>${nova ? `<small id="dSenha">Pelo menos 8 caracteres.${window.LECTIO.enviaEmail ? '' : ' Guarde bem: por enquanto não dá para recuperar a senha.'}</small>` : ''}</div>`;
 const formE = (dentro, botao) => `<form id="formE" class="pilha" novalidate>${dentro}${erroE()}<button class="bt cheio largo">${botao}</button></form>`;
-const escolhas = m => `<div class="seg" role="group" aria-label="Como entrar">${[['criar','Criar conta'],['entrar','Entrar']].map(([k,t]) => `<button data-a="modoE" data-v="${k}" aria-pressed="${k === m}">${t}</button>`).join('')}</div>`;
-const comGoogle = () => `<p class="ou"><span>ou</span></p><button class="google" data-a="google">${G}<span>Continuar com o Google</span></button>`;
+// O Google vem primeiro quando a entrada por ele estiver ligada (config.js); até lá, o e-mail.
+const comGoogle = form => { const g = `<button class="google" data-a="google">${G}<span>Continuar com o Google</span></button>`; return window.LECTIO.google ? `${g}<p class="ou"><span>ou com e-mail</span></p>${form}` : `${form}<p class="ou"><span>ou</span></p>${g}`; };
 const titulo = t => `<h2 id="tituloE" tabindex="-1">${t}</h2>`;
 const modoAtual = () => ent.modo || (Guarda.le('conta') ? 'entrar' : 'criar'); // quem já entrou neste aparelho vê “Entrar” primeiro
 const entradas = {
-  criar: () => `${escolhas('criar')}${formE(`<div class="pilha"><label for="eNome">Seu nome</label><input id="eNome" name="name" type="text" value="${esc(ent.nome)}" data-i="ent" data-c="nome" autocomplete="name" maxlength="40" required aria-describedby="erroE"></div>${cEmail()}${cSenha('Crie uma senha', true)}`, 'Criar conta')}${comGoogle()}<small>O grupo vê seu nome, o que você está lendo e suas leituras. Seu e-mail e as outras listas ficam só com você.</small>`,
-  entrar: () => `${escolhas('entrar')}${formE(`${cEmail()}${cSenha('Senha')}`, 'Entrar')}<div>${bt('modoE','Esqueci minha senha','texto','esqueci')}</div>${comGoogle()}`,
+  criar: () => `${comGoogle(formE(`<div class="pilha"><label for="eNome">Seu nome</label><input id="eNome" name="name" type="text" value="${esc(ent.nome)}" data-i="ent" data-c="nome" autocomplete="name" maxlength="40" required aria-describedby="erroE"></div>${cEmail()}${cSenha('Crie uma senha', true)}`, chamado?.v ? 'Criar conta e entrar no grupo' : 'Criar conta'))}<div>${bt('modoE','Já tenho conta','texto','entrar')}</div><small>O grupo vê seu nome, o livro que você está lendo e as leituras a partir de hoje. Seu e-mail e as outras listas ficam só com você.</small>`,
+  entrar: () => `${comGoogle(formE(`${cEmail()}${cSenha('Senha')}`, chamado?.v ? 'Entrar no grupo' : 'Entrar'))}<div>${bt('modoE','Criar conta','texto','criar')}${bt('modoE','Esqueci minha senha','texto','esqueci')}</div>`,
   esqueci: () => window.LECTIO.enviaEmail
     ? `${titulo('Trocar a senha')}<p>Digite o e-mail da sua conta. Vamos mandar um link para você escolher outra senha.</p>${formE(cEmail(), 'Mandar o link')}<div>${bt('modoE','Voltar','texto','entrar')}</div>`
     : `${titulo('Ainda não dá para trocar a senha')}<p>O Lectio ainda não envia e-mails, então não consegue mandar o link para uma senha nova. Fale com quem te convidou.</p>${bt('modoE','Voltar','cheio largo','entrar')}`,
@@ -160,7 +160,9 @@ const entradas = {
   confira: () => `${titulo('Confirme seu e-mail')}<p>Abra o link que mandamos para <b class="link">${esc(ent.email)}</b>. Depois é só entrar aqui.</p><p>Não chegou? Veja também o spam. Se você já tinha uma conta com esse e-mail, entre com ela: nesse caso não mandamos nada.</p>${erroE()}${bt('modoE','Já confirmei, entrar','cheio largo','entrar')}<div class="linhaflex" style="flex-wrap:wrap">${bt('reenviar','Mandar de novo','texto')}${bt('modoE','Usar outro e-mail','texto','criar')}</div>`,
   nova: () => `${titulo('Escolha uma senha nova')}${formE(`<input name="email" type="email" value="${esc(Dados.email || '')}" autocomplete="username" readonly hidden>${cSenha('Senha nova', true)}`, 'Salvar e entrar')}`,
 };
-function modoEntrada(m, erro = ''){ ent.modo = m; erroEntrada = erro; pinta(); scrollTo(0,0); ($('#tituloE') || $(`[data-a=modoE][data-v="${m}"]`))?.focus({preventScroll:true}); }
+// Quem viu o convite e seguiu para entrar já disse que sim: não perguntamos de novo depois.
+const aceitouConvite = () => { if (chamado?.v && chamado.cod === Guarda.le('convite')) Guarda.poe('conviteOk', chamado.cod); };
+function modoEntrada(m, erro = ''){ ent.modo = m; erroEntrada = erro; pinta(); scrollTo(0,0); ($('#tituloE') || $('#formE input:not([hidden])'))?.focus({preventScroll:true}); }
 function falhaCampo(id, m){ $('#erroE').textContent = m; const e = $('#' + id); e.setAttribute('aria-invalid','true'); e.focus(); }
 async function enviaEntrada(){
   const modo = modoAtual(), v = id => $('#' + id)?.value ?? null, nome = v('eNome')?.trim(), email = v('eEmail')?.trim(), senha = v('eSenha');
@@ -170,6 +172,7 @@ async function enviaEntrada(){
   if (senha === '') return falhaCampo('eSenha', modo === 'entrar' ? 'Escreva sua senha.' : 'Escolha uma senha.');
   if (senha != null && modo !== 'entrar' && senha.length < 8) return falhaCampo('eSenha','A senha precisa ter pelo menos 8 caracteres.');
   if (email != null) ent.email = email; if (nome) ent.nome = nome;
+  if (['criar','entrar'].includes(modo)) aceitouConvite();
   let entrou = false;
   await faz(async () => {
     try{
@@ -187,67 +190,87 @@ async function enviaEntrada(){
 }
 
 /* ---------- telas ---------- */
-const entrada = () => `<div class="entrada"><div class="miolo"><div class="lombadas" aria-hidden="true">${[62,100,78,46,88,70,55].map((h,i) => `<div class="lombada" style="height:${h}%;background:${PANOS[i]}"><i></i></div>`).join('')}</div><p class="pe">${Guarda.le('convite') ? 'Você recebeu um convite. Crie sua conta ou entre para ver o grupo.' : 'Desafio de leitura entre amigos.'}</p><h1>Lectio</h1>
-  ${estado === 'abrindo' ? '<p>Abrindo…</p>' : estado === 'parado' ? `<p role="alert">${esc(erroEntrada)}</p>${bt('tentar','Tentar de novo','cheio largo')}` : `${entradas[modoAtual()]()}${botaoInstalar('fino largo')}`}</div></div>`;
+const entrada = () => {
+  const v = estado === 'entrar' && chamado?.v, comeco = ['criar','entrar'].includes(modoAtual());
+  const chama = !v ? '' : `<div>${bolinha({nome:v.criador, cor:v.cor}, v.avatar, 'g')}</div><h1 class="menor">${v.so_quem_criou ? `${esc(v.criador)} chamou você para ler junto` : 'Um convite para ler junto'}</h1><p>${esc(v.nome)}${v.so_quem_criou ? '' : `, grupo de ${esc(v.criador)}`}, com ${plural(v.pessoas,'leitor','leitores')}.${v.meta ? ` Meta: ${pgs(v.meta)} por dia.` : ''}</p>`;
+  return `<div class="entrada"><div class="miolo">${v && comeco ? chama : `<h1>Lectio</h1>${comeco ? '<p>Desafio de leitura entre amigos.</p>' : ''}`}${estado === 'entrar' && chamado?.invalido && comeco ? '<p role="status">Esse convite não vale mais. Peça um novo a quem chamou você.</p>' : ''}
+  ${estado === 'abrindo' ? '<p>Abrindo…</p>' : estado === 'parado' ? `<p role="alert">${esc(erroEntrada)}</p>${bt('tentar','Tentar de novo','cheio largo')}` : entradas[modoAtual()]()}${estado === 'entrar' && comeco ? botaoInstalar('texto') : ''}</div></div>`;
+};
+
+/* ---------- Hoje: o registro já está aberto ---------- */
+const inacabado = id => S.meu[id] && S.meu[id].pag < S.meu[id].total;
+const livroDaVez = () => inacabado(reg.livro) && listaDe(reg.livro) === 'lendo' ? reg.livro : S.estante.lendo.find(inacabado) || null;
+const metaHoje = () => fase() === 'valendo' ? S.desafio.meta : 10;
+// Já vem na página que cumpre a meta de hoje; com ela cumprida, sugere mais uma vez o tanto da meta.
+const sugerida = id => { const m = metaHoje(), li = pagsDia(EU,S.hoje); return Math.min(paginasDe(id), progresso(id) + (li < m ? m - li : m)); };
+const contaReg = () => { const id = livroDaVez(), ini = progresso(id), total = paginasDe(id), ate = reg.ate ?? sugerida(id); return {id, ini, total, ate, lidas:ate - ini, vale:ate > ini && ate <= total}; };
+const bateu = () => fase() === 'valendo' && pagsDia(EU,S.hoje) >= S.desafio.meta;
+function frasePagina(c){
+  if (c.ate > c.total) return `Este livro tem ${pgs(c.total)}.`;
+  if (c.lidas <= 0) return `Você parou na ${c.ini}. Até onde foi hoje?`;
+  const fim = c.ate === c.total ? 'Você termina o livro. ' : '';
+  if (fase() !== 'valendo') return `${fim}Fica registrada no livro.`;
+  const antes = pagsDia(EU,S.hoje), soma = antes + c.lidas, m = S.desafio.meta;
+  return fim + (antes >= m ? 'A meta de hoje já valeu ponto.' : soma >= m ? 'Cumpre a meta de hoje.' : `Hoje: ${soma} de ${pgs(m)}.`);
+}
+const rotuloReg = c => c.vale ? `Registrar ${pgs(c.lidas)}` : 'Registrar';
+function cartaoRegistro(){
+  const id = livroDaVez();
+  if (!id) return `<section class="cartao"><h2>Que livro você está lendo?</h2><p class="fraco">Escolha uma vez. Depois é só dizer até que página foi.</p>${bt('escolher',`${ic('busca')}Buscar livro`,'cheio largo')}</section>`;
+  const c = contaReg(), b = livro(id);
+  return `<section class="cartao" aria-label="Registrar leitura"><button class="qual" data-a="escolher" aria-label="${esc(b.titulo)}. Trocar de livro">${capa(b,46)}<span class="cresce"><b>${esc(b.titulo)}</b><small>${c.ini ? `Parou na ${c.ini} de ${c.total}` : `${pgs(c.total)}, do início`}</small></span><span class="trocar">Trocar</span></button>
+    <div><label for="regAte">Li até a página</label><div class="passo">${icone('regMenos','menos','Uma página a menos')}<input type="text" id="regAte" data-i="regAte" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" enterkeyhint="done" value="${c.ate}">${icone('regMais','mais','Uma página a mais')}</div><p class="conta" id="regConta" aria-live="polite">${frasePagina(c)}</p></div>
+    ${bt('registrar',rotuloReg(c),'cheio largo','',c.vale ? '' : 'disabled')}
+    <div class="miudos">${c.ini ? '' : `<button data-a="acertar" data-v="${esc(id)}">Já tinha começado</button>`}<button data-a="regFim">Terminei o livro</button></div></section>`;
+}
+function cartaoFeito(){
+  const l = S.leituras.find(x => x.id === reg.feito), b = livro(l.livro), n = pagsDia(EU,S.hoje), eu = S.grupo ? lugar(EU) : {}, vale = fase() === 'valendo', ok = !vale || bateu(), url = l.fotoLocal || l.foto;
+  const junto = vale ? ranking().filter(r => r.pos === eu.pos && r.p.id !== EU && r.pts).map(r => r.p.nome) : [];
+  const linha = l.pendente ? 'Guardada no aparelho, sem internet. Vai sozinha quando a conexão voltar, em até dois dias.' : !vale ? contaPorque() : !eu.pts ? 'O primeiro ponto vem com a meta do dia.' : `${plural(eu.pts,'ponto','pontos')}, ${eu.pos}º lugar${junto.length ? ` com ${esc(lista(junto))}` : ''}.`;
+  return `<section class="cartao feito" aria-label="Leitura registrada"><div class="linhaflex" role="status"><span class="selo ${novo ? 'pula' : ''}">${ic(ok ? 'certo' : 'hoje')}</span><div class="cresce"><h2>${!vale ? `${pgs(n)} hoje` : ok ? 'Meta de hoje cumprida' : `${falta(S.desafio.meta - n,'página','páginas')} hoje`}</h2><p>${linha}</p></div></div>
+    <div class="linhaflex qual">${capa(b,46)}<span class="cresce"><b>${esc(b.titulo)}</b><small>${pgs(l.paginas)}, ${l.ate === paginasDe(l.livro) ? 'até o fim do livro' : `até a ${l.ate}`}</small></span>${bt('corrigir',`${ic('desfaz')}Corrigir`,'fino corrige')}</div>
+    <div class="dupla">${url ? `<button class="bt fino" data-a="verFoto" data-v="${l.id}">${ic('certo')}Ver foto</button>` : `<label class="bt fino" for="foto">${ic('foto')}Foto</label><input type="file" id="foto" accept="image/*" class="some">`}${bt('frase',`${ic('marca')}Frase`,'fino',l.livro)}</div>
+    <div class="miudos"><button data-a="lerMaisUm">Li mais um pouco</button></div></section>`;
+}
+function semanaMini(){
+  if (fase() !== 'valendo') return '';
+  const seg = segunda(S.hoje), d = S.desafio, feitas = metasSemana(EU,seg), frase = feitas >= d.freq ? `Semana completa: ${feitas} de ${d.freq} metas` : `${feitas} de ${d.freq} metas na semana`;
+  return `<div class="mini" aria-hidden="true">${SEMANA.map((s,i) => { const x = somaDias(seg,i), n = pagsDia(EU,x), ok = n >= d.meta, hoje = x === S.hoje; return `<span class="${hoje ? 'hoje' : ''}"><i class="${ok ? 'ok' : n ? 'meio' : ''} ${ok && hoje && novo ? 'cresceu' : ''}" style="${ok ? `background:${PANOS[i]}` : ''}">${n || ''}</i>${hoje ? 'hoje' : s}</span>`; }).join('')}</div><p class="metas">${frase}</p>`;
+}
+const quandoDesafio = () => { const d = S.desafio, f = fase(), resta = entre(S.hoje, fimDe(d)); return f === 'encerrado' ? `Encerrado em ${diaCurto(fimDe(d))}` : f === 'marcado' ? `Começa ${dia(d.inicio)}` : `Semana ${Math.min(d.semanas, Math.floor(entre(d.inicio,S.hoje)/7)+1)} de ${d.semanas}, ${resta ? falta(resta,'dia','dias').toLowerCase() : 'último dia'}`; };
 
 const telas = {
   hoje(){
-    const d = S.desafio, f = fase(), n = pagsDia(EU,S.hoje), eu = lugar(EU); let titulo, sub;
-    if (f === 'valendo'){
-      const resta = d.meta - n, feitas = metasSemana(EU, segunda(S.hoje));
-      titulo = resta > 0 ? (n ? `${falta(resta,'página','páginas')} hoje` : `Hoje são ${pgs(d.meta)}`) : 'Meta de hoje cumprida';
-      sub = feitas >= d.freq ? `Semana completa: ${d.freq} de ${d.freq} metas. O resto da semana é folga.` : `${feitas} de ${d.freq} metas nesta semana, que vai até domingo.`;
-    } else {
-      titulo = f === 'encerrado' ? 'Desafio encerrado' : f === 'marcado' ? `Começa ${dia(d.inicio)}` : n ? `${pgs(n)} hoje` : 'O que você vai ler hoje?';
-      sub = f === 'encerrado' ? 'Os pontos fecharam. Você pode seguir lendo.' : f === 'marcado' ? `${esc(d.nome)}: ${pgs(d.meta)} por dia. O que você ler antes não pontua.` : S.grupo ? 'O grupo ainda não tem desafio. Suas leituras ficam registradas.' : 'Suas leituras ficam registradas, com ou sem grupo.';
-    }
-    const atos = S.leituras.filter(l => l.conta || !S.grupo).slice(0,5), r = S.grupo ? ranking() : [], lendo = S.estante.lendo;
-    const topoPts = r[0]?.pts, junto = r.filter(x => x.pos === eu.pos && x.p.id !== EU).map(x => x.p.nome);
-    const frase = !topoPts ? 'Ninguém pontuou ainda' : eu.pos === 1 ? (junto.length ? `Você está em 1º, com ${esc(lista(junto))}` : 'Você está em 1º') : eu.pos ? `Você está em ${eu.pos}º, a ${plural(topoPts-eu.pts,'ponto','pontos')} do 1º` : 'Você entrou depois deste desafio';
-    return `<header class="campo"><div class="dentro">${topo()}<div class="heroi dois"><div class="txt pilha"><h1>${titulo}</h1><p>${sub}</p>${streakVisual()}<div>${f === 'encerrado' ? bt('resultado','Ver resultado','cheio') : bt('ler',`${ic('mais')}Registrar leitura`,'cheio')}</div></div><div class="pilha">${semanaVisual(EU)}</div></div></div></header>${faixa()}
-    <div class="corpo dois">
-      ${S.grupo ? '' : `<section class="sec">${semGrupo()}</section>`}
-      <section class="sec"><header><h2>Lendo agora</h2>${bt('ir','Ver estante','texto','estante')}</header>${lendo.length ? lendo.slice(-3).reverse().map(id => livroLinha(id)).join('') : `<div class="bloco"><p>Nenhum livro aberto. Busque um título e comece.</p>${bt('buscar','Buscar livro','fino')}</div>`}</section>
-      ${f === 'valendo' || f === 'encerrado' ? `<section class="sec"><header><h2>Colocação</h2>${bt('ir','Ver todos','texto','grupo')}</header><p>${frase}.</p><ol>${r.slice(0, Math.max(3, r.findIndex(x => x.p.id === EU)+1)).map(linhaRanking).join('')}</ol></section>` : ''}
-      ${cartaoInstalar()}
-      ${atos.length ? `<section class="sec"><h2>${S.grupo ? 'Últimas leituras do grupo' : 'Suas últimas leituras'}</h2><ul class="atos">${atos.map(l => ato(l)).join('')}</ul></section>` : ''}
-    </div>`;
+    if (reg.dia !== S.hoje) Object.assign(reg, {dia:S.hoje, ate:null, feito:null, aberto:false}); // virou o dia com o app aberto
+    if (reg.feito && !S.leituras.some(l => l.id === reg.feito && !l.anulada)) reg.feito = null;
+    if (!reg.feito && !reg.aberto && bateu()) reg.feito = S.leituras.find(l => l.quem === EU && l.dia === S.hoje && !l.anulada)?.id || null;
+    const f = fase(), r = S.grupo ? ranking() : [], i = r.findIndex(x => x.p.id === EU), perto = r.length <= 3 || i < 3 ? r.slice(0,3) : [r[0], r[i-1], r[i]];
+    const aviso = f === 'marcado' ? `${esc(S.desafio.nome)} começa ${dia(S.desafio.inicio)}. O que você ler antes não pontua.` : f === 'encerrado' ? 'O desafio acabou. Você pode seguir lendo.' : '';
+    return `<header class="campo"><div class="dentro estreito">${topo()}${reg.feito ? cartaoFeito() : cartaoRegistro()}${semanaMini()}${aviso ? `<p class="metas">${aviso}</p>` : ''}${f === 'encerrado' ? bt('resultado','Ver resultado','fino largo') : ''}${f === 'valendo' || aviso ? '' : '<div class="respiro"></div>'}</div></header>${faixa()}
+    <div class="corpo estreito">${!S.grupo ? semGrupo() : r.length > 1 && (f === 'valendo' || f === 'encerrado') ? `<section class="sec"><header><h2>Colocação</h2>${bt('ir','Ver grupo','texto','grupo')}</header><ol>${perto.map(linhaRanking).join('')}</ol></section>` : ''}${reg.feito ? cartaoInstalar() : ''}</div>`;
   },
+  // Colocação e mural numa tela só; o que é de cuidar fica atrás da medalha e do botão de ajustes.
   grupo(){
-    if (!S.grupo) return `<header class="campo"><div class="dentro" style="padding-bottom:22px">${topo()}<h1>Grupo</h1></div></header>${faixa()}<div class="corpo" style="max-width:720px">${semGrupo()}</div>`;
-    const d = S.desafio, f = fase(), gente = ativos(), adm = euAdmin(), admins = gente.filter(ehAdmin).map(p => p.nome);
-    const sem = d ? Math.min(d.semanas, Math.floor(entre(d.inicio,S.hoje)/7)+1) : 0, resta = d ? entre(S.hoje, fimDe(d)) : 0;
-    const quando = f === 'encerrado' ? `Encerrado em ${diaCurto(fimDe(d))}` : f === 'marcado' ? `Começa ${dia(d.inicio)}` : f === 'valendo' ? `Semana ${sem} de ${d.semanas}. ${resta ? falta(resta,'dia','dias') : 'Último dia'}.` : adm ? 'Escolha a meta e o troféu para começar.' : 'Um admin ainda vai preparar o desafio.';
-    const px = S.proximo, livre = f === 'encerrado' || f === 'nenhum';
+    if (!S.grupo) return `<header class="campo"><div class="dentro estreito" style="padding-bottom:20px">${topo()}<h1>Grupo</h1></div></header>${faixa()}<div class="corpo estreito">${semGrupo()}</div>`;
+    const d = S.desafio, f = fase(), adm = euAdmin(), so = ativos().length === 1;
     const outros = S.grupos.length > 1 ? `<div class="abas" role="group" aria-label="Seus grupos">${S.grupos.map(g => `<button class="chip" style="border-color:#ffffff80" data-a="trocaGrupo" data-v="${g.id}" aria-pressed="${g.id===S.grupo.id}">${esc(g.nome)}</button>`).join('')}</div>` : '';
-    return `<header class="campo"><div class="dentro">${topo()}${outros}<div class="heroi dois"><div class="txt pilha"><small>${esc(S.grupo.nome)}, ${plural(gente.length,'leitor','leitores')}</small><h1>${d ? esc(d.nome) : 'Sem desafio ainda'}</h1><p>${quando}</p>${adm && gente.length === 1 ? `<div>${bt('convidar',`${ic('convite')}Convidar amigos`,'cheio')}</div>` : ''}</div>
-      ${d ? `<div class="trofeu">${medalha(d.trofeu,150)}${d.trofeu.frase ? `<q>${esc(d.trofeu.frase)}</q>` : ''}<small>${f === 'encerrado'?'Troféu entregue':'O troféu de quem terminar em 1º. No empate, todos ganham.'}</small>${adm && f !== 'encerrado' ? bt('trofeu','Editar troféu','fino','atual') : ''}${f === 'encerrado' ? bt('resultado','Ver resultado','cheio') : ''}</div>` : '<div style="height:10px"></div>'}</div></div></header>${faixa()}
-    <div class="corpo lar">
-      <section class="sec"><header><h2>${f === 'valendo' || f === 'encerrado' ? 'Colocação' : 'Quem está no grupo'}</h2>${adm && gente.length > 1 ? bt('convidar','Convidar','texto') : ''}</header><ol>${ranking().map(linhaRanking).join('')}</ol><small>${f === 'valendo' || f === 'encerrado' ? 'Cada traço é um ponto possível. ' : ''}Toque em alguém para ver o livro e as leituras.</small></section>
-      <div class="pilha" style="gap:34px">
-      ${d ? `<section class="sec"><h2>Regras</h2><ul class="regras bloco" style="gap:0"><li><b>${d.meta}</b><span>${d.meta === 1 ? 'página por dia cumpre' : 'páginas por dia cumprem'} a meta</span></li><li><b>${d.freq}×</b><span>por semana, no máximo ${plural(d.freq,'ponto','pontos')}</span></li><li><b>1</b><span>ponto por meta cumprida; ler mais não rende pontos extras</span></li><li><span style="width:38px">${ic('cadeado')}</span><small>${f === 'marcado' ? `Meta e pontuação travam em ${diaCurto(d.inicio)}.` : `Meta e pontuação travaram quando o desafio começou, em ${diaCurto(d.inicio)}.`}</small></li></ul>${adm && f === 'marcado' ? bt('editarMarcado','Editar desafio','fino') : ''}</section>` : ''}
-      <section class="sec"><h2>${d ? 'Próximo desafio' : 'Desafio'}</h2>${px ? `<div class="bloco"><div class="linhaflex">${medalha(px.trofeu,64)}<div><h3>${esc(px.nome)}</h3><small>${pgs(px.meta)} por dia, ${px.freq}× por semana, ${plural(px.semanas,'semana','semanas')}</small></div></div>${adm ? `<div class="linhaflex" style="flex-wrap:wrap">${livre ? bt('comecar','Escolher início','vinho') : ''}${bt('novoDesafio','Editar','fino')}</div>` : ''}${livre?'':'<small>Um admin dá o início quando o atual terminar.</small>'}</div>` : `<div class="bloco"><p>${adm ? 'Escolha a meta, a duração e o troféu.' : 'Um admin ainda vai preparar.'}</p>${adm ? bt('novoDesafio','Preparar desafio',d ? 'fino' : 'vinho') : ''}</div>`}</section>
-      <section class="sec"><h2>Admins</h2><p>${admins.length === gente.length && gente.length > 1 ? 'Todos no grupo são admins.' : `${esc(lista(admins))} ${admins.length>1?'cuidam':'cuida'} do desafio, das pessoas e da mediação.`}</p><div>${bt('admin',`${ic('engrenagem')}${adm?'Administrar grupo':'Ver quem é admin'}`,'fino')}</div></section></div>
-    </div>`;
-  },
-  mural(){
-    return `<header class="campo"><div class="dentro" style="padding-bottom:22px">${topo()}<div class="pilha"><h1>Mural de trechos</h1><p>O que o grupo marcou nos livros.</p>${S.grupo ? `<div>${bt('trecho',`${ic('marca')}Compartilhar trecho`,'cheio')}</div>` : ''}</div></div></header>${faixa()}
-    <div class="corpo" style="max-width:720px"><section>${!S.grupo ? semGrupo() : S.trechos.map(postHtml).join('') || '<p>Ninguém compartilhou nada ainda.</p>'}</section></div>`;
+    return `<header class="campo"><div class="dentro estreito">${topo(icone('cuidar','engrenagem','Cuidar do grupo'))}${outros}<div class="linhaflex cabeca"><div class="cresce"><small>${esc(S.grupo.nome)}</small><h1>${d ? esc(d.nome) : 'Sem desafio ainda'}</h1><p>${d ? `${quandoDesafio()}. ${pgs(d.meta)} por dia, ${d.freq}× por semana.` : adm ? 'Escolha a meta e comece.' : 'Um admin ainda vai preparar o desafio.'}</p></div>${d ? `<button data-a="trofeuVer" aria-label="Ver o troféu e as regras">${medalha(d.trofeu,84)}</button>` : ''}</div>
+      ${!d && adm ? bt('novoDesafio','Preparar desafio','cheio largo') : f === 'encerrado' ? bt('resultado','Ver resultado','cheio largo') : ''}${so && adm ? bt('convidar',`${ic('convite')}Convidar amigos`,`${!d || f === 'encerrado' ? 'fino' : 'cheio'} largo`) : ''}</div></header>${faixa()}
+    <div class="corpo estreito"><section class="sec" aria-label="Colocação"><ol class="solto">${ranking().map(linhaRanking).join('')}</ol></section>
+    <section class="sec"><header><h2>Mural</h2>${bt('frase',`${ic('marca')}Mandar frase`,'texto')}</header><div>${S.trechos.map(postHtml).join('') || '<p class="fraco">As frases que o grupo marcar aparecem aqui.</p>'}</div></section></div>`;
   },
   estante(){
-    return `<header class="campo"><div class="dentro" style="padding-bottom:22px">${topo()}<h1>Sua estante</h1></div></header>${faixa()}
-    <div class="corpo" style="max-width:820px"><section class="sec"><div class="busca">${ic('busca')}<input type="search" id="busca" data-i="busca" value="${esc(ui.busca)}" placeholder="Buscar por título ou autor" aria-label="Buscar livro por título ou autor" autocomplete="off" enterkeyhint="search"></div><div id="resultados" class="pilha" style="gap:20px">${estanteMiolo()}</div></section></div>`;
+    return `<header class="campo"><div class="dentro estreito" style="padding-bottom:18px">${topo()}<h1 class="some">Livros</h1><div class="busca clara">${ic('busca')}<input type="search" id="busca" data-i="busca" value="${esc(ui.busca)}" placeholder="Buscar por título ou autor" aria-label="Buscar livro por título ou autor" autocomplete="off" enterkeyhint="search"></div></div></header>${faixa()}
+    <div class="corpo estreito"><div id="resultados" class="pilha" style="gap:18px">${estanteMiolo()}</div></div>`;
   },
   perfil(){
-    const p = pessoa(EU), eu = S.grupo ? lugar(EU) : null, ts = trofeusDe(EU);
-    return `<header class="campo"><div class="dentro" style="padding-bottom:26px">${topo()}<div class="pilha">${S.avatares ? `<h1><button class="meunome" data-a="avatar">${avatar(EU,'g')}<span>${esc(p.nome)}<small>${bichoDe(EU) ? 'Trocar avatar' : 'Escolher avatar'}</small></span></button></h1>` : `<h1>${esc(p.nome)}</h1>`}<p>${eu && S.desafio ? `${eu.pts?`${eu.pos}º lugar com `:''}${plural(eu.pts,'ponto','pontos')}. ` : ''}${pgs(S.minhasPaginas)} registradas. ${streakTexto(EU)}${p.seq ? `, ${semanasTexto(p.seq)}` : ''}.</p></div></div></header>${faixa()}
-    <div class="corpo dois">
+    const p = pessoa(EU), ts = trofeusDe(EU);
+    return `<header class="campo"><div class="dentro estreito" style="padding-bottom:22px">${topo()}<h1><button class="meunome" data-a="avatar">${avatar(EU,'g')}<span>${esc(p.nome)}<small>${bichoDe(EU) ? 'Trocar avatar' : 'Escolher avatar'}</small></span></button></h1></div></header>${faixa()}
+    <div class="corpo estreito">
+      ${ts.length ? `<section class="sec"><h2>Troféus</h2><div class="opcoes" style="grid-template-columns:repeat(2,minmax(0,1fr))">${ts.map(trofeuGanho).join('')}</div></section>` : ''}
+      <section class="sec"><h2>Suas leituras</h2><ul class="atos">${historico(EU,5)}</ul></section>
       <section class="sec"><h2>Aparência</h2><div class="seg" role="group" aria-label="Claro ou escuro">${[['auto','Aparelho'],['claro','Claro'],['escuro','Escuro']].map(([v,t]) => `<button data-a="modo" data-v="${v}" aria-pressed="${modo===v}">${t}</button>`).join('')}</div><div class="opcoes quatro cores" role="group" aria-label="Cor do app">${Aparencia.CORES.map(([v,t,topo]) => `<button data-a="corApp" data-v="${v}" aria-pressed="${corApp===v}"><i class="cor" style="background:${topo}"></i>${t}</button>`).join('')}</div><small>Só muda neste aparelho.</small></section>
-      <section class="sec"><h2>Troféus</h2>${ts.length ? `<div class="opcoes" style="grid-template-columns:repeat(2,minmax(0,1fr))">${ts.map(trofeuGanho).join('')}</div>` : '<div class="bloco"><p>Seu primeiro troféu aparece aqui quando você terminar um desafio em 1º.</p></div>'}</section>
-      <section class="sec"><h2>Suas leituras</h2><ul class="atos">${historico(EU,10)}</ul></section>
-      <section class="sec"><h2>Grupos</h2>${S.grupos.length ? `<ul class="atos">${S.grupos.map(g => `<li><span class="cresce">${esc(g.nome)}</span>${g.id === S.grupo.id ? '<small>aberto agora</small>' : bt('trocaGrupo','Abrir','texto',g.id)}</li>`).join('')}</ul>` : ''}<div class="linhaflex" style="flex-wrap:wrap">${bt('novoGrupo','Criar grupo','fino')}${bt('tenhoConvite','Tenho um convite','fino')}</div></section>
-      ${secaoAparelho()}
-      <section class="sec"><h2>Conta</h2><p class="fraco">${esc(Dados.email || '')}</p><div class="linhaflex" style="flex-wrap:wrap">${bt('meuNome','Mudar nome','fino')}${bt('sair','Sair da conta','texto')}</div></section>
+      <section class="sec"><h2>Ajustes</h2>${aparelho()}<div>${item('meuNome','estante','Mudar nome')}${item('novoGrupo','grupo',S.grupo ? 'Criar outro grupo' : 'Criar grupo')}${item('tenhoConvite','convite','Tenho um convite')}${item('sair','fechar','Sair da conta',esc(Dados.email || ''))}</div></section>
     </div>`;
   },
 };
@@ -255,11 +278,10 @@ const historico = (q,n) => S.leituras.filter(l => l.quem === q).slice(0,n).map(l
 const trofeuGanho = t => `<div class="bloco trofeu">${medalha(t.trofeu,104)}<b>${esc(t.desafio)}</b><small>${esc(t.trofeu.frase)}</small><small>${diaCurto(t.dia)} de ${t.dia.slice(0,4)}</small></div>`;
 
 function postHtml(p){
-  const b = livro(p.livro), meu = p.gostei.includes(EU), pode = p.quem === EU || euAdmin();
-  return `<article class="post"><div class="linhaflex">${avatar(p.quem)}<div class="cresce"><b>${esc(pessoa(p.quem).nome)}</b><br><small>${dia(p.dia)}, ${esc(b.titulo)}${p.pag?`, p. ${p.pag}`:''}</small></div>${capa(b,34)}</div>
-  <blockquote class="trecho"><mark>${esc(p.trecho)}</mark></blockquote>${p.texto?`<p>${esc(p.texto)}</p>`:''}
-  <div class="acoes"><button class="bt" data-a="gostar" data-v="${p.id}" aria-pressed="${meu}" aria-label="Marcar trecho, ${p.gostei.length} marcaram">${ic('marca')}${p.gostei.length||'Marcar'}</button>${bt('comentar',`${ic('mural')}${p.com.length ? plural(p.com.length,'comentário','comentários') : 'Comentar'}`,'',p.id)}${p.quem === EU ? bt('postDoMural','Criar post','',p.id) : ''}${pode ? bt('apagarPost','Apagar','',p.id) : ''}</div>
-  ${p.com.slice(-2).map(c => `<div class="fala"><b>${esc(pessoa(c.quem).nome)}</b><p>${esc(c.texto)}</p></div>`).join('')}</article>`;
+  const b = livro(p.livro), meu = p.gostei.includes(EU), n = p.com.length;
+  return `<article class="post"><div class="linhaflex">${avatar(p.quem)}<div class="cresce"><b>${esc(pessoa(p.quem).nome)}</b><br><small>${esc(b.titulo)}${p.pag ? `, p. ${p.pag}` : ''}</small></div></div>
+  <blockquote class="trecho"><mark>${esc(p.trecho)}</mark></blockquote>${p.texto ? `<p>${esc(p.texto)}</p>` : ''}
+  <div class="acoes"><button class="bt" data-a="gostar" data-v="${p.id}" aria-pressed="${meu}" aria-label="Marcar frase, ${p.gostei.length} marcaram">${ic('marca')}${p.gostei.length || 'Marcar'}</button>${bt('comentar',`${ic('mural')}${n || 'Comentar'}`,'',p.id,`aria-label="${n ? plural(n,'comentário','comentários') : 'Comentar'}"`)}</div></article>`;
 }
 
 /* ---------- busca de livros ---------- */
@@ -292,31 +314,15 @@ function estanteMiolo(){
 const passo = (campo,val,rot,sub) => `<div class="passo">${icone('menos','menos',`Menos: ${rot}`,campo)}<output>${val}<small>${sub}</small></output>${icone('mais','mais',`Mais: ${rot}`,campo)}</div>`;
 const campo = (id,rot,c,v,extra='') => `<div class="pilha"><label for="${id}">${rot}</label><input id="${id}" data-i="campo" data-c="${c}" value="${esc(v ?? '')}" autocomplete="off" ${extra.includes('type=') ? '' : 'type="text"'} ${extra}></div>`;
 const folhas = {
-  ler(f){
-    if (!f.livro) return {t:'Que livro você leu?', c:`<div class="busca">${ic('busca')}<input type="search" id="buscaLer" data-i="buscaLer" value="${esc(f.q||'')}" placeholder="Buscar por título ou autor" aria-label="Buscar livro" autocomplete="off"></div><div id="resLer" class="pilha" style="gap:18px">${lerLista(f)}</div>`};
-    const c = contaLer(f), {b,ini,total} = c;
-    return {t:'Registrar leitura', c:`<div class="linhaflex">${capa(b,72)}<div class="cresce"><h3>${esc(b.titulo)}</h3><small>Você estava na página ${ini} de ${total}</small></div>${bt('trocar','Trocar','texto')}</div>
-      <div class="seg" role="group" aria-label="Como informar"><button data-a="modoLer" data-v="pagina" aria-pressed="${f.modo!=='qtd'}">Página em que parei</button><button data-a="modoLer" data-v="qtd" aria-pressed="${f.modo==='qtd'}">Páginas que li</button></div>
-      <div class="pilha"><div class="passo">${icone('lerMenos','menos','Uma página a menos')}<input type="number" id="valorLer" data-i="valorLer" inputmode="numeric" min="0" max="${total}" value="${f.modo==='qtd'?c.lidas:c.ate}" aria-label="${f.modo==='qtd'?'Páginas que li':'Página em que parei'}">${icone('lerMais','mais','Uma página a mais')}</div>
-      <div class="chips" style="justify-content:center">${[5,10,20].map(n => `<button class="chip" data-a="lerSoma" data-v="${n}">+${n}</button>`).join('')}<button class="chip" data-a="lerFim">Terminei o livro</button></div></div>
-      <div id="contaLer" class="bloco" aria-live="polite">${contaHtml(f)}</div>
-      <div class="pilha">${f.foto ? `<div class="linhaflex"><img src="${f.foto}" alt="Foto escolhida" style="width:72px;border-radius:8px">${bt('tirarFoto','Remover foto','texto')}</div>` : `<label class="bt fino largo" for="foto" style="display:flex">${ic('foto')}Adicionar uma foto (opcional)</label><input type="file" id="foto" accept="image/*" style="position:absolute;opacity:0;width:1px;height:1px">`}</div>
-      ${S.grupo ? `<div class="pilha"><label for="trechoLer">Um trecho para o mural (opcional)</label><textarea id="trechoLer" data-i="campo" data-c="trecho" maxlength="600">${esc(f.trecho||'')}</textarea></div>` : ''}
-      ${bt('postDaLeitura',`${ic('envia')}Criar post com uma frase`,'fino largo')}`,
-      p: bt('salvarLer','Salvar leitura','vinho largo','',c.lidas>0?'':'disabled')};
-  },
-  pronto(f){
-    const d = S.desafio;
-    return {t:f.titulo, c:`${f.valendo ? `<div class="vitrine"><div class="linhaflex" style="gap:18px;align-items:end"><p style="font:72px/.9 var(--t)">${f.pts}</p><p>${f.pts===1?'ponto':'pontos'} no desafio<br><small>${f.ganho ? '+1 com a leitura de agora' : f.porque}</small></p></div></div><p>${f.lugar}</p>` : `<p>${f.porque}</p>`}
-      ${f.fim?`<div class="linhaflex">${capa(livro(f.fim),56)}<p>Você terminou <b>${esc(livro(f.fim).titulo)}</b>, que foi para a lista “Terminei”.</p></div>`:''}
-      ${f.valendo && f.falta>0?`<p class="fraco">${falta(f.falta,'página','páginas')} para a meta de ${d.meta}. Outra sessão hoje soma com esta.</p>`:''}
-      ${f.livro ? bt('postPronto',`${ic('envia')}Criar post com uma frase`,'fino largo') : ''}`, p:f.valendo ? `${bt('irFechar','Ver colocação','vinho largo','grupo')}${bt('fechar','Fechar','texto largo')}` : bt('fechar','Fechar','vinho largo')};
+  escolher(f){
+    return {t:'Que livro?', c:`<div class="busca">${ic('busca')}<input type="search" id="buscaLer" data-i="buscaLer" value="${esc(f.q||'')}" placeholder="Buscar por título ou autor" aria-label="Buscar livro" autocomplete="off"></div><div id="resLer" class="pilha" style="gap:16px">${lerLista(f)}</div>`};
   },
   livro(f){
     const b = f.novo || livro(f.id), n = f.novo ? 0 : progresso(b.id), total = f.novo ? b.paginas : paginasDe(b.id), k = f.novo ? null : listaDe(b.id);
-    return {t:'Livro', c:`<div class="livro">${capa(b,112)}<div><h2>${esc(b.titulo)}</h2><p class="fraco">${esc(b.autor)}${total ? `<br>${pgs(total)}` : ''}${b.editora || b.ano ? `<br>${esc([b.editora,b.ano].filter(Boolean).join(', '))}` : ''}</p>${n?`${barra(n,total)}<small>página ${n}, ${Math.round(n/total*100)}%</small>`:''}</div></div>
-      <div class="pilha"><p class="rot">${k?'Está na lista':'Guardar em'}</p><div class="chips">${LISTAS.map(([v,t]) => `<button class="chip" data-a="guardar" data-v="${v}" aria-pressed="${k===v}">${t}</button>`).join('')}</div>${k?`<div class="linhaflex" style="flex-wrap:wrap">${bt('acertar','Acertar páginas','texto',b.id)}${bt('tirar','Tirar da estante','texto',b.id)}</div>`:''}</div>
-      ${lendoComigo(b)}`, p:k ? `${n<total ? bt('lerEste','Registrar leitura','vinho largo',b.id) : ''}${S.grupo ? bt('trechoDe','Compartilhar trecho','fino largo',b.id) : ''}` : ''};
+    return {t:'Livro', c:`<div class="livro">${capa(b,96)}<div><h2>${esc(b.titulo)}</h2><p class="fraco">${esc(b.autor)}${total ? `<br>${n && n < total ? `página ${n} de ${total}` : pgs(total)}` : ''}${b.editora || b.ano ? `<br>${esc([b.editora,b.ano].filter(Boolean).join(', '))}` : ''}</p></div></div>
+      <div class="pilha"><p class="rot">${k ? 'Está em' : 'Guardar para depois'}</p><div class="chips">${LISTAS.filter(([v]) => k || v !== 'lendo').map(([v,t]) => `<button class="chip" data-a="guardar" data-v="${v}" aria-pressed="${k===v}">${t}</button>`).join('')}</div>
+      ${k ? `<div class="miudos inicio"><button data-a="acertar" data-v="${esc(b.id)}">Acertar páginas</button><button data-a="frase" data-v="${esc(b.id)}">Frase do livro</button><button data-a="tirar" data-v="${esc(b.id)}">Tirar da estante</button></div>` : ''}</div>
+      ${lendoComigo(b)}`, p:k === 'terminei' ? '' : bt('lerAgora',k === 'lendo' ? 'Registrar leitura' : 'Ler este agora','vinho largo')};
   },
   edicao(f){ // páginas da edição da pessoa e, se ela já começou, onde está
     const b = f.novo || livro(f.id);
@@ -336,7 +342,7 @@ const folhas = {
       <div class="pilha"><p class="rot">Leituras</p><ul class="atos">${historico(p.id,12)}</ul></div>`};
   },
   criarPost(f){
-    const b = livro(f.livro), {dias,hoje} = numerosPost(f);
+    const b = livro(f.livro), {dias,hoje} = numerosPost();
     return {t:'Criar post', c:`<div class="vitrine previa"><canvas id="postTela" class="${f.tamanho}" role="img"></canvas></div>
       <div class="pilha"><p class="rot">Modelo: <span class="leve">${Post.MODELOS[f.modelo][0]}</span></p><div class="abas fundos" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Modelo">${Object.entries(Post.MODELOS).map(([k,o]) => `<button data-a="postModelo" data-v="${k}" aria-pressed="${f.modelo===k}" aria-label="${o[0]}"><img src="${Post.miniPronta(k,f.cor) || minisAntes[k] || VAZIA}" data-mini="${k}" alt="" width="72" height="72"></button>`).join('')}</div></div>
       <div class="pilha"><p class="rot">Cor: <span class="leve">${f.cor ? Post.CORES[f.cor].nome : 'a do modelo'}</span></p><div class="abas tintas" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Cor">${[['',null],...Object.entries(Post.CORES)].map(([k,c]) => { const P = c || Post.CORES[Post.MODELOS[f.modelo][1]]; return `<button data-a="postCor" data-v="${k}" aria-pressed="${(f.cor||'')===k}" aria-label="${c ? c.nome : 'A cor do modelo'}"><i style="background:linear-gradient(135deg,${P.fundo[0]} 50%,${P.detalhe} 50%)">${c ? '' : ic('desfaz')}</i></button>`; }).join('')}</div></div>
@@ -352,20 +358,29 @@ const folhas = {
       <div class="seg" role="group" aria-label="Tipo de avatar">${GRUPOS_AVATAR.map(([t],i) => `<button data-a="grupoAvatar" data-v="${i}" aria-pressed="${f.grupo===i}">${t}</button>`).join('')}</div>
       <div class="opcoes quatro bichos" role="group" aria-label="${GRUPOS_AVATAR[f.grupo][0]}">${Object.entries(AVATARES).filter(([k]) => GRUPOS_AVATAR[f.grupo][1](k)).map(([k,o]) => `<button data-a="bicho" data-v="${k}" aria-pressed="${f.bicho===k}">${bolinha(p,k)}${o[0]}</button>`).join('')}</div>${bt('bicho','Usar só a inicial','texto largo','',`aria-pressed="${!f.bicho}"`)}<p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarAvatar','Salvar avatar','vinho largo')};
   },
-  foto(f){ const l = S.leituras.find(x => x.id === f.id); return {t:`${esc(pessoa(l.quem).nome)}, ${dia(l.dia)}`, c:`<img src="${esc(l.fotoLocal || Dados.foto(l.foto) || '')}" alt="Foto da leitura" style="width:100%;border-radius:10px">`}; },
+  foto(f){ const l = S.leituras.find(x => x.id === f.id), url = l.fotoLocal || Dados.foto(l.foto); return {t:`${esc(pessoa(l.quem).nome)}, ${dia(l.dia)}`, c:url ? `<img src="${esc(url)}" alt="Foto da leitura" style="width:100%;border-radius:10px">` : '<p class="fraco">A foto ainda está abrindo.</p>', p:l.quem === EU && !l.anulada ? bt('tirarFoto','Tirar esta foto da leitura','texto largo',l.id) : ''}; },
   anular(f){
     const l = S.leituras.find(x => x.id === f.id), p = pessoa(l.quem);
     return {t:'Anular leitura', c:`<p>${pgs(l.paginas)} de <b>${esc(p.nome)}</b>, ${dia(l.dia)}. Os pontos são refeitos, e a leitura continua visível para o grupo, riscada e com o motivo.</p><div class="pilha"><label for="motivo">Motivo</label><textarea id="motivo" data-i="campo" data-c="motivo" maxlength="140" placeholder="Ex.: página repetida">${esc(f.motivo||'')}</textarea></div>`, p:`${bt('confirmaAnular','Anular leitura','vinho largo')}${bt('voltar','Cancelar','texto largo')}`};
   },
-  trecho(f){
-    return {t:'Compartilhar trecho', c:`<div class="pilha"><p class="rot">Livro</p><div class="abas" style="margin-inline:-18px;padding-inline:18px">${[...new Set([f.livro,...S.estante.lendo,...S.estante.terminei].filter(Boolean))].map(id => `<button class="chip" data-a="trechoLivro" data-v="${esc(id)}" aria-pressed="${f.livro===id}">${esc(livro(id).titulo)}</button>`).join('')}</div></div>
-      <div class="pilha"><label for="tTrecho">Trecho</label><textarea id="tTrecho" data-i="campo" data-c="trecho" maxlength="600" style="min-height:130px;font-family:var(--l);font-size:18px">${esc(f.trecho||'')}</textarea></div>
-      ${campo('tPag','Página','pag',f.pag,'type="number" inputmode="numeric" min="1"')}
-      <div class="pilha"><label for="tTexto">Seu comentário (opcional)</label><textarea id="tTexto" data-i="campo" data-c="texto" maxlength="300">${esc(f.texto||'')}</textarea></div><p class="erro" id="erroF" role="alert"></p>`, p:bt('publicar','Publicar no mural','vinho largo')};
+  frase(f){
+    const ops = [...new Set([f.livro, ...S.estante.lendo])];
+    return {t:'Frase do livro', c:`${ops.length > 1 ? `<div class="abas" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Livro">${ops.map(id => `<button class="chip" data-a="fraseLivro" data-v="${esc(id)}" aria-pressed="${f.livro===id}">${esc(livro(id).titulo)}</button>`).join('')}</div>` : `<p class="fraco">${esc(livro(f.livro).titulo)}</p>`}
+      <div class="pilha"><label for="aFrase">Escreva ou cole a frase</label><textarea id="aFrase" data-i="campo" data-c="frase" maxlength="600" style="min-height:120px;font-family:var(--l);font-size:18px">${esc(f.frase||'')}</textarea></div><p class="erro" id="erroF" role="alert"></p>`,
+      p:`${S.grupo ? bt('frasePublica','Mandar ao mural','vinho largo') : ''}${bt('frasePost',`${ic('envia')}Criar post`,`${S.grupo ? 'fino' : 'vinho'} largo`)}`};
+  },
+  trofeuVer(){
+    const d = S.desafio, f = fase();
+    return {t:'Troféu e regras', c:`<div class="vitrine"><div class="trofeu">${medalha(d.trofeu,170)}${d.trofeu.frase ? `<q>${esc(d.trofeu.frase)}</q>` : ''}<small>De quem terminar em 1º. No empate, todos ganham.</small></div></div>
+      <ul class="regras"><li><b>${d.meta}</b><span>${d.meta === 1 ? 'página' : 'páginas'} no dia ${d.meta === 1 ? 'vale' : 'valem'} 1 ponto. Ler mais não rende extra.</span></li><li><b>${d.freq}×</b><span>por semana, no máximo</span></li><li><b>${d.semanas}</b><span>${d.semanas === 1 ? 'semana' : 'semanas'}, até ${diaCurto(fimDe(d))}</span></li></ul>`, p:euAdmin() && f !== 'encerrado' ? bt('trofeu','Mudar troféu','fino largo','atual') : ''};
+  },
+  cuidar(){
+    const adm = euAdmin(), px = S.proximo, f = fase(), livre = f === 'encerrado' || f === 'nenhum';
+    return {t:esc(S.grupo.nome), c:`<div>${adm ? `${item('convidar','convite','Convidar amigos')}${f === 'marcado' ? item('editarMarcado','hoje','Editar desafio',esc(S.desafio.nome)) : ''}${item('novoDesafio','grupo',livre ? 'Desafio' : 'Próximo desafio',px ? `${esc(px.nome)}, ${livre ? 'pronto para começar' : 'guardado para depois'}` : livre ? 'Meta, duração, troféu e início' : 'Deixe pronto para quando este acabar')}` : ''}${item('admin','engrenagem',adm ? 'Pessoas e admins' : 'Quem é admin',plural(ativos().length,'leitor','leitores'))}${adm ? item('nomeGrupo','mural','Mudar nome do grupo') : ''}</div>`};
   },
   post(f){
-    const p = S.trechos.find(x => x.id === f.id); if (!p) return {t:'Comentários', c:'<p>Este trecho foi apagado.</p>'};
-    return {t:'Comentários', c:`<blockquote class="trecho"><mark>${esc(p.trecho)}</mark></blockquote><div class="pilha">${p.com.map(c => `<div class="fala linhaflex"><div class="cresce"><b>${esc(pessoa(c.quem).nome)}</b><p>${esc(c.texto)}</p></div>${c.quem===EU||euAdmin()?icone('apagarCom','fechar',`Apagar comentário de ${pessoa(c.quem).nome}`,c.id):''}</div>`).join('') || '<p class="fraco">Ninguém comentou ainda.</p>'}</div>`,
+    const p = S.trechos.find(x => x.id === f.id); if (!p) return {t:'Comentários', c:'<p>Esta frase foi apagada.</p>'};
+    return {t:'Comentários', c:`<blockquote class="trecho"><mark>${esc(p.trecho)}</mark></blockquote><div class="pilha">${p.com.map(c => `<div class="fala linhaflex"><div class="cresce"><b>${esc(pessoa(c.quem).nome)}</b><p>${esc(c.texto)}</p></div>${c.quem===EU||euAdmin()?icone('apagarCom','fechar',`Apagar comentário de ${pessoa(c.quem).nome}`,c.id):''}</div>`).join('') || '<p class="fraco">Ninguém comentou ainda.</p>'}</div>${p.quem === EU || euAdmin() ? `<div class="miudos inicio">${p.quem === EU ? `<button data-a="postDoMural" data-v="${p.id}">Criar post</button>` : ''}<button data-a="apagarPost" data-v="${p.id}">Apagar frase</button></div>` : ''}`,
       p:`<div class="linhaflex"><input type="text" id="com" data-i="campo" data-c="com" value="${esc(f.com||'')}" placeholder="Escreva um comentário" aria-label="Comentário" maxlength="300" autocomplete="off">${bt('enviarCom','Enviar','vinho')}</div>`};
   },
   trofeu(f){
@@ -378,16 +393,8 @@ const folhas = {
   },
   desafio(f){
     const d = f.d;
-    return {t:f.id ? 'Editar desafio' : 'Preparar desafio', c:`<div class="pilha"><label for="dNome">Nome</label><input type="text" id="dNome" data-i="dNome" maxlength="40" value="${esc(d.nome)}" autocomplete="off"></div>
-      <div class="pilha"><p class="rot">Meta do dia</p>${passo('meta',d.meta,'páginas por dia',d.meta===1?'página':'páginas')}</div><div class="pilha"><p class="rot">Vezes por semana</p>${passo('freq',d.freq,'dias por semana',d.freq===1?'dia':'dias')}</div><div class="pilha"><p class="rot">Duração</p>${passo('semanas',d.semanas,'semanas',d.semanas===1?'semana':'semanas')}</div>
-      <div class="bloco"><p>Quem cumprir tudo faz ${plural(d.freq*d.semanas,'ponto','pontos')}. Depois que o desafio começa, meta e pontuação não mudam mais.</p></div>
-      <div class="linhaflex">${medalha(d.trofeu,76)}<div class="cresce"><p class="rot">Troféu</p><small>${esc(d.trofeu.frase)}</small></div>${bt('trofeu','Montar','fino','novo')}</div>`, p:bt('salvarDesafio','Guardar desafio','vinho largo')};
-  },
-  comecar(){
-    const p = S.proximo, seg = segunda(S.hoje), restam = 7 - entre(seg,S.hoje), prox = somaDias(seg,7);
-    return {t:'Quando começa?', c:`<p><b>${esc(p.nome)}</b>: ${pgs(p.meta)} por dia, ${p.freq}× por semana, ${plural(p.semanas,'semana','semanas')}.</p>
-      <button class="bloco" data-a="iniciar" data-v="nesta"><span><b>Nesta semana</b><br><small>${restam === 7 ? 'Começa hoje.' : `Conta desde segunda, ${diaCurto(seg)}. ${restam === 1 ? 'Resta só hoje' : `Restam ${restam} dias`}, então quem ainda não leu nada faz no máximo ${plural(Math.min(restam,p.freq),'ponto','pontos')} nesta semana.`}</small></span></button>
-      <button class="bloco" data-a="iniciar" data-v="proxima"><span><b>Na próxima segunda, ${diaCurto(prox)}</b><br><small>Todos largam juntos, e até lá dá para ajustar.</small></span></button>`};
+    return {t:f.id ? 'Editar desafio' : 'Desafio', c:`<div class="pilha"><label for="dNome">Nome</label><input type="text" id="dNome" data-i="dNome" maxlength="40" value="${esc(d.nome)}" autocomplete="off"></div>${ajustesDesafio(d,f)}
+      <button class="item" data-a="trofeu" data-v="novo">${medalha(d.trofeu,52)}<span class="cresce"><b>Troféu</b><small>${esc(d.trofeu.frase)}</small></span>${ic('vai')}</button><p class="fraco">Depois que começa, meta e pontuação não mudam.</p><p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarDesafio',f.quando ? 'Começar desafio' : 'Guardar','vinho largo')};
   },
   admin(){
     const c = euCriador(), adm = euAdmin(), g = S.grupo;
@@ -402,7 +409,12 @@ const folhas = {
     return {t:'Convidar amigos', c:`<p>Quem abrir este link e entrar na própria conta passa a fazer parte de <b>${esc(S.grupo.nome)}</b>.</p><p class="bloco link">${esc(linkConvite())}</p>
       <p class="fraco">Mande só para quem você quer no grupo. Se o link cair em outras mãos, troque: o antigo para de funcionar.</p>`, p:`${bt('mandarConvite',navigator.share ? 'Mandar link' : 'Copiar link','vinho largo')}${bt('trocarConvite','Trocar o link','texto largo')}`};
   },
-  novoGrupo(f){ return {t:'Criar grupo', c:`${campo('gNome','Nome do grupo','nome',f.nome,'maxlength="40" placeholder="Ex.: Amici Librorum"')}<p class="fraco">Você vira admin e pode convidar quem quiser. Os dias do grupo viram à meia-noite deste aparelho (${esc(fuso().split('/').pop().replace(/_/g,' '))}).</p><p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarGrupo','Criar grupo','vinho largo')}; },
+  novoGrupo(f){
+    const d = f.d;
+    return {t:'Criar grupo', c:`${campo('gNome','Nome do grupo','nome',f.nome,'maxlength="40" placeholder="Ex.: Amici Librorum"')}
+      <div class="bloco"><div class="linhaflex"><p class="cresce"><b>${pgs(d.meta)} por dia, ${d.freq}× por semana</b><br><small>${plural(d.semanas,'semana','semanas')}, começando ${f.quando === 'nesta' ? 'nesta semana' : `segunda, ${diaCurto(somaDias(segunda(S.hoje),7))}`}. O troféu dá para montar depois.</small></p>${f.abre ? '' : bt('gAbre','Mudar','texto')}</div>${f.abre ? ajustesDesafio(d,f) : ''}</div>
+      <p class="fraco">Os dias do grupo viram à meia-noite deste aparelho (${esc(fuso().split('/').pop().replace(/_/g,' '))}).</p><p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarGrupo','Criar e convidar','vinho largo')};
+  },
   instalar(){ return {t:'Pôr na tela do celular', c:`${passosInstalar()}${dentroDeApp || !/Android|iPhone|iPad|iPod/.test(navigator.userAgent) && !iphone ? `<p class="bloco link">${esc(enderecoApp())}</p>` : ''}`, p:dentroDeApp || !iphone && !/Android/.test(navigator.userAgent) ? bt('copiarEndereco','Copiar endereço','vinho largo') : bt('fechar','Entendi','vinho largo')}; },
   tenhoConvite(f){ return {t:'Tenho um convite', c:`${campo('cCod','Cole aqui o link ou o código','codigo',f.codigo,'autocapitalize="none" spellcheck="false"')}<p class="erro" id="erroF" role="alert"></p>`, p:bt('abrirConvite','Continuar','vinho largo')}; },
   convite(f){ const v = f.v; return {t:'Convite', c:`<h1>${esc(v.nome)}</h1><p>${esc(v.criador)} criou este grupo, que tem ${plural(v.pessoas,'pessoa','pessoas')}.</p><p class="fraco">Ao entrar, o grupo passa a ver seu nome, o livro que você está lendo e as leituras feitas a partir de hoje.</p>`, p:`${bt('aceitar','Entrar no grupo','vinho largo')}${bt('recusar','Agora não','texto largo')}`}; },
@@ -411,28 +423,15 @@ const folhas = {
   resultado(){
     const v = S.trofeus.filter(t => t.desafioId === S.desafio.id), nomes = v.map(t => pessoa(t.quem).nome).sort((a,b) => a.localeCompare(b,'pt-BR')), eu = v.some(t => t.quem === EU), t = S.desafio.trofeu;
     return {t:'Resultado', c:`<div class="vitrine"><div class="trofeu">${medalha(t,190)}${t.frase ? `<q>${esc(t.frase)}</q>` : ''}<h2>${v.length ? `${esc(lista(nomes))} ${v.length>1?'venceram':'venceu'}` : 'Ninguém pontuou'}</h2><small>${esc(S.desafio.nome)}${v.length>1?', empate em 1º: cada um leva o troféu':''}</small></div></div>
-      <ol>${ranking().map(linhaRanking).join('')}</ol>`, p:`${eu?bt('irFechar','Ver meus troféus','vinho largo','perfil'):''}${euAdmin()?(S.proximo?bt('comecar',`Começar ${esc(S.proximo.nome)}`,eu?'fino largo':'vinho largo'):bt('novoDesafio','Preparar próximo desafio',eu?'fino largo':'vinho largo')):''}`};
+      <ol>${ranking().map(linhaRanking).join('')}</ol>`, p:`${eu?bt('irFechar','Ver meus troféus','vinho largo','perfil'):''}${euAdmin()?bt('novoDesafio',S.proximo?`Começar ${esc(S.proximo.nome)}`:'Preparar próximo desafio',eu?'fino largo':'vinho largo'):''}`};
   },
 };
 const fuso = () => { try{ return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'; }catch{ return 'America/Sao_Paulo'; } };
+const ajustesDesafio = (d,f) => `${passo('meta',d.meta,'páginas por dia',d.meta === 1 ? 'página por dia' : 'páginas por dia')}${passo('freq',d.freq,'dias por semana',d.freq === 1 ? 'vez por semana' : 'vezes por semana')}${passo('semanas',d.semanas,'semanas',d.semanas === 1 ? 'semana' : 'semanas')}${f.quando ? `<div class="seg" role="group" aria-label="Quando começa">${[['nesta','Nesta semana',(n => n ? `restam ${plural(n + 1,'dia','dias')}` : 'só hoje')(entre(S.hoje, somaDias(segunda(S.hoje),6)))],['proxima','Na segunda',diaCurto(somaDias(segunda(S.hoje),7))]].map(([v,t,q]) => `<button data-a="gQuando" data-v="${v}" aria-pressed="${f.quando===v}">${t}<br><small>${q}</small></button>`).join('')}</div>` : ''}`;
+const mandaDesafio = (g,d,id = null) => ({p_grupo:g, p_nome:d.nome.trim() || 'Desafio', p_meta:d.meta, p_freq:d.freq, p_semanas:d.semanas, p_medalha:d.trofeu.medalha, p_metal:d.trofeu.metal, p_fita:d.trofeu.fita, p_frase:d.trofeu.frase, p_desafio:id});
 const previa = t => `${medalha(t,168)}<q>${esc(t.frase||'Sua frase aqui')}</q>`;
 function lendoComigo(b){ const k = chaveLivro(b), n = ativos().filter(p => p.id !== EU && p.livro && (chaveLivro(livro(p.livro)) === k || (b.google || b.google_id) && livro(p.livro).google === (b.google || b.google_id))).map(p => p.nome); return n.length ? `<p class="fraco">${esc(lista(n))} ${n.length>1?'estão lendo':'está lendo'} este agora.</p>` : ''; }
-const lerLista = f => (f.q||'').trim() ? resultados(f.q,'lerEscolhe') : `${S.estante.lendo.slice().reverse().map(id => livroLinha(id,undefined,'lerEscolhe')).join('')}${S.estante.fila.length?`<p class="rot">Próximos na fila</p>${S.estante.fila.map(id => livroLinha(id,undefined,'lerEscolhe')).join('')}`:''}${S.estante.lendo.length + S.estante.fila.length ? '' : '<p class="fraco">Busque o livro que você está lendo.</p>'}`;
-function contaLer(f){
-  const b = livro(f.livro), total = paginasDe(b.id), ini = progresso(b.id), ate = Math.min(total, Math.max(0, f.ate ?? ini));
-  return {b, ini, ate, total, lidas:ate-ini};
-}
-function contaHtml(f){
-  const {ini,ate,lidas,total} = contaLer(f);
-  if (lidas < 0) return `<p class="erro">Você já estava na página ${ini}. Informe uma página depois dela.</p>`;
-  let frase = 'Fica registrada no livro.';
-  if (fase() === 'valendo'){
-    const meta = S.desafio.meta, antes = pagsDia(EU,S.hoje), soma = antes+lidas;
-    frase = antes >= meta ? 'A meta de hoje já estava cumprida: conta no livro, sem ponto extra.' : soma >= meta ? 'Com isso você cumpre a meta de hoje.' : `Hoje: ${soma} de ${pgs(meta)}.`;
-  } else if (fase() === 'marcado') frase = 'O desafio ainda não começou: conta no livro, sem pontos.';
-  else if (fase() === 'encerrado') frase = 'O desafio acabou: conta no livro, sem pontos.';
-  return `<div class="linhaflex"><b>${lidas ? `${pgs(lidas)}, da ${ini} à ${ate}` : 'Nenhuma página ainda'}</b><small class="fim">${Math.round(ate/total*100)}% do livro</small></div><div class="barra" style="margin:0"><i style="width:${ate/total*100}%"></i></div><p>${ate === total ? 'Última página: o livro vai para “Terminei”. ' : ''}${frase}</p>`;
-}
+const lerLista = f => (f.q||'').trim() ? resultados(f.q,'lerEscolhe') : `${S.estante.lendo.map(id => livroLinha(id,undefined,'lerEscolhe')).join('')}${S.estante.fila.length?`<p class="rot">Próximos na fila</p>${S.estante.fila.map(id => livroLinha(id,undefined,'lerEscolhe')).join('')}`:''}${S.estante.lendo.length + S.estante.fila.length ? '' : '<p class="fraco">Digite o nome do livro que você está lendo.</p>'}`;
 
 /* ---------- desenhar ---------- */
 function pinta(){
@@ -441,7 +440,7 @@ function pinta(){
   if (!dentro){ $('#nav').innerHTML = ''; tela.innerHTML = entrada(); return; }
   const g = document.activeElement?.closest?.('#tela') ? marcaFoco() : null;
   tela.innerHTML = telas[ui.aba]();
-  $('#nav').innerHTML = `<span class="logo" aria-hidden="true">Lectio</span>` + [['hoje','Hoje'],['grupo','Grupo'],['ler'],['mural','Mural'],['estante','Estante']].map(([k,t]) => k === 'ler' ? `<button class="ler" data-a="ler" aria-label="Registrar leitura"><span>${ic('mais')}</span><em>Registrar leitura</em></button>` : `<button data-a="ir" data-v="${k}" ${ui.aba===k?'aria-current="page"':''}>${ic(k)}${t}</button>`).join('');
+  $('#nav').innerHTML = `<span class="logo" aria-hidden="true">Lectio</span>` + [['hoje','Hoje'],['grupo','Grupo'],['estante','Livros']].map(([k,t]) => `<button data-a="ir" data-v="${k}" ${ui.aba===k?'aria-current="page"':''}>${ic(k)}${t}</button>`).join('');
   volta(g); novo = false;
 }
 function marcaFoco(){ const e = document.activeElement; return {id:e.id, a:e.dataset?.a, v:e.dataset?.v, s:e.type==='text'||e.type==='search'||e.tagName==='TEXTAREA'?[e.selectionStart,e.selectionEnd]:null}; }
@@ -456,13 +455,12 @@ const folhaAtual = () => ui.pilha.at(-1);
 let postPronto = null, vezPost = 0;
 const minisAntes = {}, VAZIA = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 const podeEnviarImagem = () => { try{ return !!navigator.canShare?.({files:[new File([new Uint8Array(1)], 'lectio.png', {type:'image/png'})]}); }catch{ return false; } };
-// Páginas de hoje e Day streak, contando também a leitura que ainda está sendo preenchida.
-function numerosPost(f){ const d = diasDe(EU), hoje = S.leituras.reduce((n,l) => n + (l.quem === EU && l.dia === S.hoje && !l.anulada ? l.paginas : 0), 0) + (f.lidas||0); return {hoje, dias:d.n + (!d.hoje && f.lidas > 0 ? 1 : 0)}; }
+function numerosPost(){ const d = diasDe(EU), hoje = S.leituras.reduce((n,l) => n + (l.quem === EU && l.dia === S.hoje && !l.anulada ? l.paginas : 0), 0); return {hoje, dias:d.n}; }
 const contaPost = f => { const n = [...Post.limpa(f.frase)].length; return n > Post.LIMITE ? `A frase tem ${n} letras. No post entram as primeiras ${Post.LIMITE}.` : `${n} de ${Post.LIMITE} letras`; };
 async function montaPost(f){
   const vez = ++vezPost, botoes = v => { for (const b of document.querySelectorAll('#folha .fpe button')) b.disabled = v; }; postPronto = null; botoes(true);
   await Post.fontes(); const tela = $('#postTela'); if (vez !== vezPost || folhaAtual() !== f || !tela) return;
-  const b = livro(f.livro), {hoje,dias} = numerosPost(f), extra = [f.verPaginas && hoje ? `${pgs(hoje)} hoje` : '', f.verStreak && dias ? `Day streak ${dias}` : ''].filter(Boolean).join(' · ');
+  const b = livro(f.livro), {hoje,dias} = numerosPost(), extra = [f.verPaginas && hoje ? `${pgs(hoje)} hoje` : '', f.verStreak && dias ? `Day streak ${dias}` : ''].filter(Boolean).join(' · ');
   tela.setAttribute('aria-label', `Prévia do post: ${Post.corta(Post.limpa(f.frase)) || 'Estou lendo'}. ${b.titulo}${b.autor ? `, ${b.autor}` : ''}.${extra ? ` ${extra}.` : ''}`);
   const desenho = {frase:f.frase, titulo:b.titulo, autor:b.autor, extra, modelo:f.modelo, cor:f.cor, tamanho:f.tamanho, data:diaCurto(S.hoje).toUpperCase() + ' ' + S.hoje.slice(0,4)};
   if (!Post.desenha(tela, desenho)) return avisa('Este navegador não consegue montar a imagem');
@@ -500,7 +498,8 @@ function aplicaModo(){ Aparencia.aplica(modo, corApp); }
 function abre(tipo, dados={}){ ui.pilha.push({tipo,...dados}); pintaFolha(); }
 function troca(tipo, dados={}){ ui.pilha = []; tipoAntes = null; abre(tipo,dados); }
 function fecha(){ ui.pilha = []; pintaFolha(); }
-function ir(aba){ ui.aba = telas[aba] ? aba : 'hoje'; pinta(); scrollTo(0,0); if (location.hash.slice(1) !== ui.aba) history.replaceState(null,'','#'+ui.aba); }
+const qualAba = a => a === 'mural' ? 'grupo' : Object.hasOwn(telas, a) ? a : null; // o mural já teve aba própria
+function ir(aba){ ui.aba = qualAba(aba) || 'hoje'; pinta(); scrollTo(0,0); if (location.hash.slice(1) !== ui.aba) history.replaceState(null,'','#'+ui.aba); }
 function avisa(txt, volta){
   desfaz = volta || null; const a = $('#aviso');
   a.innerHTML = `<span>${esc(txt)}</span>${volta?'<button data-a="desfazer">Desfazer</button>':''}`;
@@ -533,7 +532,10 @@ function mostraFim(){ if (fase() === 'encerrado' && Guarda.le('visto') !== S.des
 function foraDaConta(m){ estado = 'entrar'; erroEntrada = m || ''; ui.pilha = []; tudo(); }
 async function olhaConvite(codigo){
   const v = await Dados.rpc('ver_convite', {p_codigo:codigo}); Guarda.poe('convite', null);
-  if (v.ja_estou){ await recarrega(v.grupo); fecha(); tudo(); ir('grupo'); avisa(`Você já está em ${v.nome}`); } else troca('convite', {codigo, v});
+  const sim = Guarda.le('conviteOk') === codigo; Guarda.poe('conviteOk', null);
+  if (v.ja_estou){ await recarrega(v.grupo); fecha(); tudo(); ir('grupo'); avisa(`Você já está em ${v.nome}`); }
+  else if (sim){ await recarrega(await Dados.rpc('entrar_no_grupo', {p_codigo:codigo})); fecha(); tudo(); ir('hoje'); avisa(`Você entrou em ${v.nome}`); }
+  else troca('convite', {codigo, v});
 }
 // Garante que o livro existe para esta pessoa e devolve o id dele.
 async function meuLivro(b){ return b.id && b.meu ? b.id : Dados.rpc('salvar_livro', {p_titulo:b.titulo, p_autor:b.autor || '', p_google_id:b.google_id || b.google || null, p_capa_url:b.capa || null}); }
@@ -543,16 +545,15 @@ const guardaPost = () => { const f = folhaAtual(); Guarda.poe('post', {modelo:f.
 
 /* ---------- ações ---------- */
 const acoes = {
-  google(){ const e = $('#erroE'); if (e) e.textContent = ''; return faz(() => Dados.entraGoogle()); },
+  google(){ aceitouConvite(); const e = $('#erroE'); if (e) e.textContent = ''; return faz(() => Dados.entraGoogle()); },
   modoE: v => modoEntrada(v),
   verSenha(_, b){ const i = $('#eSenha'), ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; b.setAttribute('aria-pressed', ver); b.textContent = ver ? 'Ocultar' : 'Mostrar'; i.focus(); },
   reenviar: () => faz(async () => { $('#erroE').textContent = ''; await Dados.reenviaLink(ent.email); avisa('Link enviado de novo'); }),
   tentar: () => comeca(),
-  ir: v => ir(v), irFechar: v => { fecha(); ir(v); }, fechar: fecha, buscar(){ ir('estante'); $('#busca').focus(); },
+  ir: v => ir(v), irFechar: v => { fecha(); ir(v); }, fechar: fecha, 
   voltar(){ ui.pilha.pop(); pintaFolha(); },
   desfazer(){ const d = desfaz; desfaz = null; $('#aviso').classList.remove('on'); if (d) d(); },
   confirmado(){ const f = folhaAtual(); f.faz(); },
-  modoRapido(){ acoes.modo(escuro() ? 'claro' : 'escuro'); },
   modo(v){ modo = v; Guarda.poe('modo', v); tudo(); },
   corApp(v){ corApp = Aparencia.valida(v); Guarda.poe('cor', corApp); tudo(); },
   lista(v){ ui.lista = v; pinta(); document.querySelector('.chip[aria-pressed=true]')?.scrollIntoView?.({block:'nearest',inline:'center'}); },
@@ -570,49 +571,32 @@ const acoes = {
   avisosNao(){ Guarda.poe('avisosNao', true); pinta(); },
   instalarNao(){ Guarda.poe('instalarNao', true); pinta(); },
   // leitura
-  ler(){ abre('ler', {livro:S.estante.lendo.slice().sort((a,b) => S.meu[a].quando < S.meu[b].quando ? 1 : -1)[0]}); },
-  lerEste(v){ troca('ler',{livro:v}); },
-  lerEscolhe(v){ const f = folhaAtual(); Object.assign(f, {livro:v, ate:null, q:''}); tipoAntes = null; pintaFolha(); },
-  trocar(){ const f = folhaAtual(); f.livro = null; f.ate = null; tipoAntes = null; pintaFolha(); },
-  modoLer(v){ folhaAtual().modo = v; pintaFolha(); },
-  lerSoma(v){ const f = folhaAtual(), c = contaLer(f); f.ate = Math.min(c.total, Math.max(c.ini,c.ate) + Number(v)); pintaFolha(); },
-  lerMais(){ acoes.lerSoma(1); },
-  lerMenos(){ const f = folhaAtual(), c = contaLer(f); f.ate = Math.max(c.ini, c.ate-1); pintaFolha(); },
-  lerFim(){ const f = folhaAtual(); f.ate = paginasDe(f.livro); pintaFolha(); },
-  tirarFoto(){ folhaAtual().foto = null; pintaFolha(); },
-  verFoto: v => abre('foto',{id:v}),
-  salvarLer: () => faz(async () => {
-    const f = folhaAtual(), {b,ate,lidas,total} = contaLer(f); if (lidas <= 0) return;
-    const pts0 = pontos(pessoa(EU)), pos0 = S.grupo ? lugar(EU).pos : 0, jaTinha = fase() === 'valendo' && pagsDia(EU,S.hoje) >= S.desafio.meta, id = uuid();
-    const x = {id, livro:b.id, ate, quando:new Date().toISOString(), foto:f.foto || null, trecho:(f.trecho||'').trim() && S.grupo ? {id:uuid(), grupo:S.grupo.id, trecho:f.trecho.trim()} : null};
-    if (!Dados.poeNaFila(x)){ x.foto = null; if (!Dados.poeNaFila(x)) throw Object.assign(new Error('Este aparelho está sem espaço para guardar a leitura.'), {tipo:'regra'}); }
-    const frase = f.frase ?? f.trecho ?? '', fim = ate === total ? b.id : null, antes = Guarda.le('painel');
-    try{
-      const recusas = await Dados.enviaFila(); await recarrega();
-      if (!S.leituras.some(l => l.id === id)){ tudo(); return erroNaFolha(recusas.at(-1) || 'A leitura não foi aceita.'); }
-      if (recusas.length) avisa(recusas.at(-1));
-    }catch(e){
-      if (e.tipo === 'sessao') throw e;
-      if (e.tipo !== 'rede') console.error(e);
-      semRede = true; if (antes) usa(antes); novo = true;
-      ui.pilha = [{tipo:'pronto', titulo:'Guardada no aparelho', porque:'Sem internet agora. A leitura vale como feita neste momento e vai sozinha quando a conexão voltar, em até dois dias.', fim, livro:b.id, frase}]; tudo(); return;
+  escolher(){ abre('escolher'); $('#buscaLer').focus({preventScroll:true}); },
+  lerEscolhe: v => usaLivro(v), lerAgora(){ const f = folhaAtual(); return usaLivro(f.id, f.novo); },
+  regMais: () => regAnda(1), regMenos: () => regAnda(-1), regFim(){ reg.ate = contaReg().total; mostraReg(); },
+  registrar: () => faz(async () => {
+    const c = contaReg(); if (!c.vale) return;
+    const id = uuid(), antes = Guarda.le('painel'); let recusas = [], falhou = false;
+    if (!Dados.poeNaFila({id, livro:c.id, ate:c.ate, quando:new Date().toISOString(), foto:null, trecho:null})) throw Object.assign(new Error('Este aparelho está sem espaço para guardar a leitura.'), {tipo:'regra'});
+    try{ recusas = await Dados.enviaFila(); await recarrega(); }
+    catch(e){
+      if (e.tipo === 'sessao') throw e; if (e.tipo !== 'rede') console.error(e);
+      falhou = semRede = true; if (antes) usa(antes); // com a que acabou de entrar na fila
     }
-    const valendo = fase() === 'valendo', eu = S.grupo ? lugar(EU) : {}, pts = pontos(pessoa(EU)), ganho = pts > pts0, resta = valendo ? S.desafio.meta - pagsDia(EU,S.hoje) : 0;
-    const junto = valendo ? ranking().filter(r => r.pos === eu.pos && r.p.id !== EU && r.pts).map(r => r.p.nome) : [], com = junto.length ? `, com ${esc(lista(junto))}` : '';
-    novo = true; ui.pilha = [{tipo:'pronto', livro:b.id, frase, valendo, pts, ganho, falta:resta, fim, titulo:ganho ? 'Meta cumprida' : `${pgs(lidas)} ${lidas===1?'registrada':'registradas'}`,
-      porque: !valendo ? contaPorque() : jaTinha ? 'A meta de hoje já valia ponto' : resta > 0 ? 'A meta de hoje ainda está aberta' : `Você já fez os ${S.desafio.freq} pontos da semana`,
-      lugar: !eu.pts ? 'O primeiro ponto vem com a meta do dia.' : pos0 && eu.pos < pos0 ? `Você subiu do ${pos0}º para o ${eu.pos}º lugar${com}.` : `Você está em ${eu.pos}º lugar${com}.`}];
-    tudo(); fotos(); avisa('Leitura salva', () => acoes.apagarJa(id));
+    ui.aba = 'hoje';
+    if (!S.leituras.some(l => l.id === id)){ // recusada, ou enviada sem dar tempo de reler
+      if (falhou) reg.ate = null; tudo(); return avisa(recusas.at(-1) || (falhou ? 'Leitura salva. A tela se atualiza quando a internet voltar.' : 'A leitura não foi aceita.'));
+    }
+    Object.assign(reg, {feito:id, ate:null, livro:c.id, aberto:false}); novo = true; tudo(); scrollTo(0,0); if (recusas.length) avisa(recusas.at(-1));
   }),
-  apagar(v){ const l = S.leituras.find(x => x.id === v); abre('confirma',{t:'Apagar leitura', texto:`${pgs(l.paginas)} de ${esc(livro(l.livro).titulo)}, ${dia(l.dia)}. Os pontos são refeitos${progresso(l.livro) === l.ate ? ` e o livro volta à página ${l.de}` : ''}.`, botao:'Apagar', faz:() => { ui.pilha.pop(); acoes.apagarJa(v); }}); },
-  apagarJa(v){
-    const l = S.leituras.find(x => x.id === v); if (!l) return;
-    if (l.pendente){ Dados.sb && Guarda.poe('fila', (Guarda.le('fila')||[]).filter(x => x.id !== v)); usa(Guarda.le('painel')); ui.pilha = ui.pilha.filter(f => f.tipo !== 'pronto'); tudo(); return avisa('Leitura apagada'); }
-    return pede('apagar_leitura',{p_id:v},() => { if (l.foto) Dados.apagaFoto(l.foto); ui.pilha = ui.pilha.filter(f => f.tipo !== 'pronto'); avisa('Leitura apagada'); });
-  },
+  corrigir(){ const l = S.leituras.find(x => x.id === reg.feito); if (l) return tiraLeitura(l, () => { Object.assign(reg, {feito:null, livro:l.livro, ate:l.ate, aberto:true}); avisa('Leitura desfeita. Ajuste e registre de novo.'); }); },
+  lerMaisUm(){ Object.assign(reg, {feito:null, ate:null, aberto:true}); pinta(); },
+  verFoto: v => abre('foto',{id:v}),
+  tirarFoto: v => poeFoto(v, null),
+  apagar(v){ const l = S.leituras.find(x => x.id === v); abre('confirma',{t:'Apagar leitura', texto:`${pgs(l.paginas)} de ${esc(livro(l.livro).titulo)}, ${dia(l.dia)}. Os pontos são refeitos${progresso(l.livro) === l.ate ? ` e o livro volta à página ${l.de}` : ''}.`, botao:'Apagar', faz:() => { ui.pilha.pop(); return tiraLeitura(l, () => { reg.ate = null; avisa('Leitura apagada'); }); }}); },
   // livros
   livro: v => abre('livro',{id:v}),
-  doCatalogo(v){ const b = catalogo.livros[Number(v)], ler = folhaAtual()?.tipo === 'ler'; ler ? abre('edicao',{novo:b, para:'lendo', paginas:b.paginas, atual:0, ler}) : abre('livro',{novo:b}); },
+  doCatalogo(v){ const b = catalogo.livros[Number(v)]; return folhaAtual()?.tipo === 'escolher' ? usaLivro(null, b) : abre('livro',{novo:b}); },
   guardar(v){
     const f = folhaAtual(), b = f.novo || livro(f.id), ant = !f.novo && S.meu[b.id];
     if (!ant && (v === 'lendo' || !b.paginas)) return abre('edicao',{novo:f.novo, id:f.id, para:v, paginas:b.paginas, atual:0});
@@ -631,25 +615,34 @@ const acoes = {
     if (at === n && f.para !== 'terminei') return erroNaFolha('Se já terminou, guarde em “Terminei”.');
     return faz(async () => {
       const id = await meuLivro(f.novo || livro(f.id)); await Dados.rpc('guardar_livro',{p_livro:id, p_lista:f.para, p_paginas:n, p_pagina:at}); await recarrega();
-      ui.pilha.pop(); ui.busca = ''; ui.lista = f.para;
-      if (f.ler){ Object.assign(folhaAtual(), {livro:id, ate:null, q:''}); tipoAntes = null; tudo(); }
-      else { if (!f.acerta) troca('livro',{id}); tudo(); avisa(f.acerta ? 'Páginas acertadas' : `Guardado em “${nomeLista(f.para)}”`); }
+      ui.pilha.pop(); ui.busca = ''; ui.lista = f.para; if (reg.livro === id || livroDaVez() === id) reg.ate = null;
+      if (f.para === 'lendo' && !f.acerta) return abreRegistro(id);
+      if (!f.acerta) troca('livro',{id}); tudo(); avisa(f.acerta ? 'Páginas acertadas' : `Guardado em “${nomeLista(f.para)}”`);
     });
   },
   tirar(v){ const a = S.meu[v]; return pede('tirar_livro',{p_livro:v},() => { fecha(); avisa('Livro fora da estante', () => pede('guardar_livro',{p_livro:v, p_lista:a.lista, p_paginas:a.total, p_pagina:a.pag})); }); },
   sobe: v => moveFila(v,-1), desce: v => moveFila(v,1),
-  manual(){ const f = folhaAtual(); abre('manual',{titulo:(f?.q || ui.busca).trim(), ler:f?.tipo === 'ler'}); },
+  manual(){ const f = folhaAtual(); abre('manual',{titulo:(f?.q || ui.busca).trim(), ler:f?.tipo === 'escolher'}); },
   salvarManual(){
     const f = folhaAtual(), n = inteiro(f.paginas), titulo = (f.titulo||'').trim();
     if (!titulo) return erroNaFolha('Falta o título.'); if (!(n > 0 && n <= 20000)) return erroNaFolha('Informe o número de páginas.');
     const b = {titulo, autor:(f.autor||'').trim(), paginas:n}; ui.pilha.pop();
-    f.ler ? abre('edicao',{novo:b, para:'lendo', paginas:n, atual:0, ler:true}) : abre('livro',{novo:b});
+    return f.ler ? usaLivro(null, b) : abre('livro',{novo:b});
   },
   // grupo
-  novoGrupo: () => abre('novoGrupo'), tenhoConvite: () => abre('tenhoConvite'),
-  salvarGrupo(){ const n = (folhaAtual().nome||'').trim(); if (!n) return erroNaFolha('Dê um nome ao grupo.'); return faz(async () => { const g = await Dados.rpc('criar_grupo',{p_nome:n, p_fuso:fuso()}); await recarrega(g); fecha(); tudo(); ir('grupo'); abre('convidar'); }); },
+  novoGrupo: () => abre('novoGrupo',{d:structuredClone(PADRAO), quando:'nesta'}), tenhoConvite: () => abre('tenhoConvite'),
+  gAbre(){ folhaAtual().abre = true; pintaFolha(); }, gQuando(v){ folhaAtual().quando = v; pintaFolha(); },
+  salvarGrupo(){
+    const f = folhaAtual(), n = (f.nome||'').trim(); if (!n) return erroNaFolha('Dê um nome ao grupo.');
+    return faz(async () => {
+      const g = await Dados.rpc('criar_grupo',{p_nome:n, p_fuso:fuso()}); let m = '';
+      try{ await Dados.rpc('comecar_desafio',{p_desafio:await Dados.rpc('salvar_desafio',mandaDesafio(g,f.d)), p_nesta_semana:f.quando === 'nesta'}); }
+      catch(e){ if (e.tipo === 'sessao') throw e; console.error(e); m = 'O grupo foi criado, mas o desafio não começou. Toque em Preparar desafio.'; }
+      await recarrega(g); fecha(); tudo(); ir('grupo'); abre('convidar'); if (m) avisa(m);
+    });
+  },
   abrirConvite(){ const c = leCodigo(folhaAtual().codigo || ''); if (!c) return erroNaFolha('Cole o link ou o código.'); return faz(() => olhaConvite(c)); },
-  aceitar: () => faz(async () => { const f = folhaAtual(), g = await Dados.rpc('entrar_no_grupo',{p_codigo:f.codigo}); await recarrega(g); fecha(); tudo(); ir('grupo'); fotos(); avisa(`Você entrou em ${f.v.nome}`); }),
+  aceitar: () => faz(async () => { const f = folhaAtual(), g = await Dados.rpc('entrar_no_grupo',{p_codigo:f.codigo}); await recarrega(g); fecha(); tudo(); ir('hoje'); fotos(); avisa(`Você entrou em ${f.v.nome}`); }),
   recusar: fecha,
   trocaGrupo: v => faz(async () => { await recarrega(v); fecha(); tudo(); ir('grupo'); fotos(); mostraFim(); }),
   convidar: () => abre('convidar'),
@@ -668,8 +661,6 @@ const acoes = {
   admTroca: v => pede('definir_admin',{p_grupo:S.grupo.id, p_pessoa:v, p_admin:!pessoa(v).admin}),
   remover(v){ const n = esc(pessoa(v).nome); abre('confirma',{t:`Remover ${n}`, texto:`${n} deixa de ver o grupo e sai da colocação. O link de convite também muda, para o antigo não servir de volta.`, botao:'Remover', faz:() => pede('remover_pessoa',{p_grupo:S.grupo.id, p_pessoa:v},() => { ui.pilha.pop(); avisa(`${pessoa(v).nome} saiu do grupo`); })}); },
   sairGrupo(){ const so = ativos().length === 1; abre('confirma',{t:'Sair do grupo', texto:so ? 'Você é a última pessoa aqui. Ao sair, ninguém mais abre este grupo.' : `Você deixa de ver ${esc(S.grupo.nome)}. ${euCriador() ? 'Outra pessoa passa a escolher os admins. ' : ''}Se voltar com um convite, seus pontos continuam lá.`, botao:'Sair do grupo', faz:() => pede('sair_do_grupo',{p_grupo:S.grupo.id},() => { fecha(); ir('grupo'); })}); },
-  postDaLeitura(){ const f = folhaAtual(); abrePost({livro:f.livro, frase:f.frase ?? f.trecho, lidas:contaLer(f).lidas, origem:f}); },
-  postPronto(){ const f = folhaAtual(); abrePost({livro:f.livro, frase:f.frase, origem:f}); },
   postDoMural(v){ const t = S.trechos.find(x => x.id === v); if (t?.quem === EU) abrePost({livro:t.livro, frase:t.trecho}); },
   postModelo(v){ folhaAtual().modelo = v; guardaPost(); }, postCor(v){ folhaAtual().cor = v || null; guardaPost(); }, postTamanho(v){ folhaAtual().tamanho = v; guardaPost(); }, postVer(v){ const f = folhaAtual(); f[v] = !f[v]; pintaFolha(); },
   postEnviar(){ // sem esperar nada antes do "share"
@@ -693,28 +684,60 @@ const acoes = {
     const a = S.desafio.trofeu, manda = t => ({p_desafio:S.desafio.id, p_medalha:t.medalha, p_metal:t.metal, p_fita:t.fita, p_frase:t.frase});
     return pede('salvar_trofeu',manda(f.t),() => { ui.pilha.pop(); scrollTo(0,0); avisa('Troféu atualizado', () => pede('salvar_trofeu',manda(a))); });
   },
-  novoDesafio(){ abre('desafio',{d:structuredClone(S.proximo || {...PADRAO, nome:S.desafio ? 'Novo desafio' : PADRAO.nome})}); },
+  trofeuVer: () => abre('trofeuVer'), cuidar: () => abre('cuidar'),
+  novoDesafio(){ const livre = ['nenhum','encerrado'].includes(fase()); abre('desafio',{quando:livre ? 'nesta' : null, d:structuredClone(S.proximo || {...PADRAO, nome:S.desafio ? 'Novo desafio' : PADRAO.nome})}); },
   editarMarcado(){ abre('desafio',{id:S.desafio.id, d:structuredClone(S.desafio)}); },
   menos(v){ ajusta(v,-1); }, mais(v){ ajusta(v,1); },
   salvarDesafio(){
-    const f = folhaAtual(), d = f.d, t = d.trofeu;
-    return pede('salvar_desafio',{p_grupo:S.grupo.id, p_nome:d.nome.trim() || 'Desafio', p_meta:d.meta, p_freq:d.freq, p_semanas:d.semanas, p_medalha:t.medalha, p_metal:t.metal, p_fita:t.fita, p_frase:t.frase, p_desafio:f.id || null},
-      () => { ui.pilha.pop(); if (!f.id && ['nenhum','encerrado'].includes(fase())) troca('comecar'); else avisa('Desafio guardado'); });
+    const f = folhaAtual();
+    return faz(async () => {
+      const id = await Dados.rpc('salvar_desafio',mandaDesafio(S.grupo.id,f.d,f.id)); if (f.quando) await Dados.rpc('comecar_desafio',{p_desafio:id, p_nesta_semana:f.quando === 'nesta'});
+      await recarrega(); if (f.quando){ fecha(); ir('grupo'); } else ui.pilha.pop(); tudo();
+      avisa(!f.quando ? 'Desafio guardado' : fase() === 'valendo' ? `${S.desafio.nome} começou` : `${S.desafio.nome} começa ${dia(S.desafio.inicio)}`);
+    });
   },
-  comecar: () => abre('comecar'),
-  iniciar: v => pede('comecar_desafio',{p_desafio:S.proximo.id, p_nesta_semana:v === 'nesta'},() => { fecha(); ir('grupo'); avisa(fase() === 'valendo' ? `${S.desafio.nome} começou` : `${S.desafio.nome} começa ${dia(S.desafio.inicio)}`); }),
   cancelar(){ abre('confirma',{t:'Cancelar desafio', texto:`${esc(S.desafio.nome)} termina agora, sem troféu, e os pontos dele somem da colocação. As leituras continuam nos livros. Não dá para desfazer.`, botao:'Cancelar desafio', faz:() => pede('cancelar_desafio',{p_desafio:S.desafio.id},() => { fecha(); avisa('Desafio cancelado'); })}); },
   // mural
-  trecho(){ const id = S.estante.lendo.at(-1) || S.estante.terminei[0]; if (!id) return avisa('Guarde um livro na estante primeiro'); abre('trecho',{livro:id}); },
-  trechoDe(v){ troca('trecho',{livro:v, pag:progresso(v)||''}); },
-  trechoLivro(v){ folhaAtual().livro = v; pintaFolha(); },
-  publicar(){ const f = folhaAtual(); f.id ??= uuid(); if (!(f.trecho||'').trim()) return erroNaFolha('Escreva ou cole o trecho.'); return pede('publicar_trecho',{p_id:f.id, p_grupo:S.grupo.id, p_livro:f.livro, p_trecho:f.trecho, p_pagina:inteiro(f.pag) || null, p_texto:f.texto||''},() => { fecha(); ir('mural'); avisa('Trecho publicado', () => pede('apagar_trecho',{p_id:f.id})); }); },
+  // Uma frase, dois destinos. Ela só vai para o mural se a pessoa mandar.
+  frase(v){ const id = v || livroDaVez() || S.estante.lendo[0] || S.estante.terminei[0]; if (!id) return acoes.escolher(); abre('frase',{livro:id, frase:reg.frase?.livro === id ? reg.frase.frase : ''}); $('#aFrase').focus({preventScroll:true}); },
+  fraseLivro(v){ folhaAtual().livro = v; pintaFolha(); },
+  frasePublica(){
+    const f = folhaAtual(), frase = (f.frase||'').trim(); f.id ??= uuid(); if (!frase) return erroNaFolha('Escreva a frase primeiro.');
+    return pede('publicar_trecho',{p_id:f.id, p_grupo:S.grupo.id, p_livro:f.livro, p_trecho:frase, p_pagina:progresso(f.livro) || null, p_texto:''},() => { reg.frase = {livro:f.livro, frase}; fecha(); avisa('A frase está no mural', () => pede('apagar_trecho',{p_id:f.id})); });
+  },
+  frasePost(){ const f = folhaAtual(); return abrePost({livro:f.livro, frase:f.frase, origem:f}); },
   gostar: v => pede('marcar_trecho',{p_trecho:v}),
   comentar: v => abre('post',{id:v}),
   enviarCom(){ const f = folhaAtual(), t = (f.com||'').trim(); if (!t) return; return pede('comentar',{p_trecho:f.id, p_texto:t},() => { f.com = ''; }).then(() => { const c = $('.fcorpo'); if (c) c.scrollTop = 1e6; $('#com')?.focus(); }); },
   apagarCom(v){ abre('confirma',{t:'Apagar comentário', texto:'Ele some do mural para todos.', botao:'Apagar', faz:() => pede('apagar_comentario',{p_id:v},() => { ui.pilha.pop(); avisa('Comentário apagado'); })}); },
-  apagarPost(v){ abre('confirma',{t:'Apagar trecho', texto:'O trecho e os comentários dele somem do mural para todos.', botao:'Apagar', faz:() => pede('apagar_trecho',{p_id:v},() => { fecha(); avisa('Trecho apagado'); })}); },
+  apagarPost(v){ abre('confirma',{t:'Apagar frase', texto:'A frase e os comentários dela somem do mural para todos.', botao:'Apagar', faz:() => pede('apagar_trecho',{p_id:v},() => { fecha(); avisa('Frase apagada'); })}); },
 };
+// Livro da vez: escolher já deixa pronto para registrar. Livro novo entra do início, com as páginas do catálogo.
+function abreRegistro(id){ Object.assign(reg, {livro:id, ate:null, feito:null, aberto:true}); ui.busca = ''; fecha(); tudo(); ir('hoje'); }
+function usaLivro(id, novoLivro){
+  if (novoLivro && !novoLivro.paginas) return abre('edicao',{novo:novoLivro, para:'lendo', atual:0});
+  return faz(async () => {
+    if (novoLivro){ id = await meuLivro(novoLivro); if (!S.meu[id]) await Dados.rpc('guardar_livro',{p_livro:id, p_lista:'lendo', p_paginas:novoLivro.paginas, p_pagina:0}); await recarrega(); }
+    if (listaDe(id) !== 'lendo'){ await Dados.rpc('guardar_livro',{p_livro:id, p_lista:'lendo'}); await recarrega(); }
+    abreRegistro(id);
+  });
+}
+// Mexe no número sem redesenhar a tela, para o teclado e o dedo no botão ficarem onde estão.
+function mostraReg(){ const c = contaReg(), b = $('[data-a=registrar]'); if (!b) return; if (document.activeElement?.id !== 'regAte') $('#regAte').value = c.ate; $('#regConta').innerHTML = frasePagina(c); b.textContent = rotuloReg(c); b.disabled = !c.vale; }
+let segurou = false, segura = 0; // segurar o + ou o − anda rápido
+function passoReg(n){ const c = contaReg(); reg.ate = Math.min(c.total, Math.max(c.ini, c.ate + n)); mostraReg(); }
+function regAnda(n){ if (segurou) segurou = false; else passoReg(n); }
+// Desfaz a leitura por inteiro: no aparelho, se ainda não foi; no servidor, com a página, os pontos e a foto.
+function tiraLeitura(l, depois){
+  if (l.pendente){ Dados.mudaNaFila(l.id, null); usa(Guarda.le('painel')); depois(); return tudo(); }
+  return pede('apagar_leitura',{p_id:l.id},() => { if (l.foto) Dados.apagaFoto(l.foto); depois(); });
+}
+function poeFoto(id, foto){
+  const l = S.leituras.find(x => x.id === id), acaba = m => { ui.pilha = ui.pilha.filter(f => f.tipo !== 'foto'); tudo(); fotos(); avisa(m); };
+  if (!l) return;
+  if (l.pendente){ if (!Dados.mudaNaFila(id, {foto})) return avisa('Este aparelho está sem espaço para guardar a foto.'); usa(Guarda.le('painel')); return acaba(foto ? 'Foto guardada com a leitura' : 'Foto retirada'); }
+  return faz(async () => { await Dados.poeFoto(id, foto); if (l.foto) Dados.apagaFoto(l.foto); await recarrega(); acaba(foto ? 'Foto junto da leitura' : 'Foto retirada'); });
+}
 const contaPorque = () => fase() === 'marcado' ? `Ficou registrada no livro. Os pontos começam ${dia(S.desafio.inicio)}.` : fase() === 'encerrado' ? 'Ficou registrada no livro. O desafio já acabou.' : 'Ficou registrada no livro.';
 function moveFila(id,d){ const l = S.estante.fila.slice(), i = l.indexOf(id), j = i+d; if (j < 0 || j >= l.length) return; [l[i],l[j]] = [l[j],l[i]]; return pede('ordenar_fila',{p_livros:l}); }
 function ajusta(c,d){ const x = folhaAtual().d, lim = {meta:[1,500],freq:[1,7],semanas:[1,12]}[c], p = c === 'meta' && (x.meta + d >= 10 && x.meta >= 10) ? 5*d : d; x[c] = Math.min(lim[1], Math.max(lim[0], x[c] + p)); pintaFolha(); }
@@ -722,34 +745,41 @@ function ajusta(c,d){ const x = folhaAtual().d, lim = {meta:[1,500],freq:[1,7],s
 const digita = {
   busca(v){ ui.busca = v; const m = () => { if (ui.aba === 'estante' && $('#resultados')) $('#resultados').innerHTML = estanteMiolo(); }; procura(v, m); m(); },
   buscaLer(v){ const f = folhaAtual(); f.q = v; const m = () => { if (folhaAtual() === f && $('#resLer')) $('#resLer').innerHTML = lerLista(f); }; procura(v, m); m(); },
-  valorLer(v){ const f = folhaAtual(), n = Math.round(Number(v)) || 0; f.ate = f.modo === 'qtd' ? progresso(f.livro) + Math.max(0,n) : n; $('#contaLer').innerHTML = contaHtml(f); $('[data-a=salvarLer]').disabled = contaLer(f).lidas <= 0; },
+  regAte(v){ reg.ate = Number(v.replace(/\D/g,'')) || 0; mostraReg(); },
   campo(v,e){ folhaAtual()[e.dataset.c] = v; },
   ent(v,e){ ent[e.dataset.c] = v; },
   frase(v){ folhaAtual().t.frase = v; $('#previa').innerHTML = previa(folhaAtual().t); },
   dNome(v){ folhaAtual().d.nome = v; },
-  // A frase do post fica com a leitura em andamento, mas nunca vira trecho do mural sozinha.
   postFrase(v){ const f = folhaAtual(); f.frase = v; if (f.origem) f.origem.frase = v; $('#postConta').textContent = contaPost(f); postPronto = null; for (const b of document.querySelectorAll('#folha .fpe button')) b.disabled = true; clearTimeout(esperaPost); esperaPost = setTimeout(() => folhaAtual() === f && montaPost(f), 250); },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) acoes[b.dataset.a]?.(b.dataset.v, b); else if (e.target.id === 'folha') fecha(); });
 document.addEventListener('input', e => digita[e.target.dataset?.i]?.(e.target.value, e.target));
-document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.target.form) return; e.preventDefault(); if (e.target.id === 'com') acoes.enviarCom(); else if (e.target.closest('#folha') && e.target.type !== 'search') $('#folha .fpe .vinho:not([disabled])')?.click(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.target.form) return; e.preventDefault(); if (e.target.id === 'regAte') e.target.blur(); else if (e.target.id === 'com') acoes.enviarCom(); else if (e.target.closest('#folha') && e.target.type !== 'search') $('#folha .fpe .vinho:not([disabled])')?.click(); });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'formE') enviaEntrada(); });
 document.addEventListener('change', async e => {
   if (e.target.id !== 'foto' || !e.target.files[0]) return;
-  const f = folhaAtual();
+  const id = reg.feito;
   try{ // reduz antes de enviar; redesenhar a foto também descarta o local em que ela foi tirada
     const img = await createImageBitmap(e.target.files[0]), k = Math.min(1, 1000/Math.max(img.width,img.height)), c = document.createElement('canvas');
-    c.width = img.width*k; c.height = img.height*k; c.getContext('2d').drawImage(img,0,0,c.width,c.height); f.foto = c.toDataURL('image/jpeg',.7); pintaFolha();
-  }catch{ avisa('Não consegui abrir essa foto'); }
+    c.width = img.width*k; c.height = img.height*k; c.getContext('2d').drawImage(img,0,0,c.width,c.height); await poeFoto(id, c.toDataURL('image/jpeg',.7));
+  }catch(x){ console.error(x); avisa('Não consegui abrir essa foto'); }
 });
+document.addEventListener('focusin', e => { if (e.target.id === 'regAte') setTimeout(() => e.target.select(), 0); }); // digitar já troca o número
+document.addEventListener('focusout', e => { if (e.target.id === 'regAte') setTimeout(mostraReg, 0); });
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-a=regMais],[data-a=regMenos]'); clearTimeout(segura); clearInterval(segura); segurou = false; if (!b) return;
+  const n = b.dataset.a === 'regMais' ? 1 : -1; segura = setTimeout(() => { segura = setInterval(() => { segurou = true; passoReg(n); }, 70); }, 380);
+});
+for (const t of ['pointerup','pointercancel']) document.addEventListener(t, () => { clearTimeout(segura); clearInterval(segura); });
+document.addEventListener('contextmenu', e => { if (e.target.closest('.cartao .passo')) e.preventDefault(); });
 $('#folha').addEventListener('cancel', e => { if (e.target !== e.currentTarget) return; /* desistir de escolher a foto também dispara “cancel” */ e.preventDefault(); ui.pilha.length > 1 ? acoes.voltar() : fecha(); });
 $('#folha').addEventListener('close', () => { document.body.append($('#aviso')); if (ui.pilha.length) ui.pilha = []; });
-addEventListener('hashchange', () => { const h = location.hash.slice(1); if (pegaConvite()) return comeca(); if (S && telas[h] && h !== ui.aba) ir(h); });
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (pegaConvite()) return comeca(); if (S && qualAba(h) && h !== ui.aba) ir(h); });
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { if (estado === 'dentro') pinta(); }); // na entrada, redesenhar apagaria a senha digitada
 // O navegador só manda este aviso quando o app não está instalado: serve também para saber que alguém desinstalou.
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); const novoEstado = Guarda.le('instalado'); pedeInstalar = e; Guarda.poe('instalado', null); if (novoEstado && estado === 'dentro' && !ui.pilha.length) pinta(); });
 addEventListener('appinstalled', () => { pedeInstalar = null; Guarda.poe('instalado', true); if (estado === 'dentro') pinta(); });
-navigator.serviceWorker?.addEventListener('message', e => { if (S && estado === 'dentro' && telas[e.data?.abre]){ fecha(); ir(e.data.abre); sincroniza(); } });
+navigator.serviceWorker?.addEventListener('message', e => { if (S && estado === 'dentro' && qualAba(e.data?.abre)){ fecha(); ir(e.data.abre); sincroniza(); } });
 addEventListener('online', () => sincroniza());
 let visto = 0;
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - visto > 20000 && !ui.pilha.length){ visto = Date.now(); sincroniza(); } });
@@ -757,16 +787,23 @@ setInterval(() => { if (!document.hidden && estado === 'dentro' && !ui.pilha.len
 
 /* ---------- abrir ---------- */
 function pegaConvite(){ const m = /convite=([0-9a-z]+)/i.exec(location.hash); if (!m) return false; Guarda.poe('convite', m[1].toLowerCase()); history.replaceState(null,'',location.pathname + location.search); return true; }
+// Quem recebeu o link vê quem chamou antes de criar a conta. Se demorar ou falhar, a entrada abre do mesmo jeito.
+async function espiaConvite(){
+  const cod = Guarda.le('convite'); if (!cod) return void (chamado = null);
+  const v = await Promise.race([Dados.espia(cod), new Promise(ok => setTimeout(ok, 3000))]);
+  chamado = {cod, v:v || null, invalido:v === null}; if (v === null) Guarda.poe('convite', null);
+}
 async function comeca(){
   aplicaModo(); pegaConvite();
   const h = location.hash.slice(1), q = new URLSearchParams(location.search), voltou = q.has('code'), erro = q.has('error');
-  if (telas[h]) ui.aba = h;
+  if (qualAba(h)) ui.aba = qualAba(h);
   const link = await Dados.abreLink(), s = await Dados.inicia();
   if (voltou || erro) history.replaceState(null,'',location.pathname);
   if (link?.tipo === 'recovery'){ estado = 'entrar'; return modoEntrada('nova'); }
   if (link?.erro && !erro && !s){
-    ent.modo = 'entrar'; return foraDaConta(link.erro === 'rede' ? 'Sem internet para abrir o link. Tente de novo quando a conexão voltar.' : 'Esse link já foi usado ou venceu. Se você já confirmou o e-mail, é só entrar.');
+    await espiaConvite(); ent.modo = 'entrar'; return foraDaConta(link.erro === 'rede' ? 'Sem internet para abrir o link. Tente de novo quando a conexão voltar.' : 'Esse link já foi usado ou venceu. Se você já confirmou o e-mail, é só entrar.');
   }
+  if (!s) await espiaConvite();
   if (!s) return foraDaConta(erro ? 'O Google não concluiu a entrada. Tente de novo.' : voltou ? 'A entrada terminou em outra janela. Toque de novo para entrar por aqui.' : '');
   return abreApp();
 }

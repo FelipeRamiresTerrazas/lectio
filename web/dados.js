@@ -164,8 +164,18 @@ const Dados = (() => {
       const {error} = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: RAIZ, queryParams: {prompt: 'select_account'}}});
       if (error) throw traduzConta(error);
     },
-    async sai(){ gravaFila([]); await Avisos.desliga().catch(() => {}); await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite']) Guarda.poe(k, null); sessao = null; },
+    async sai(){ gravaFila([]); await Avisos.desliga().catch(() => {}); await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite', 'conviteOk']) Guarda.poe(k, null); sessao = null; },
     poeNaFila(x){ return gravaFila([...minhaFila(), {...x, eu: sessao.user.id}]); },
+    mudaNaFila(id, m){ return gravaFila(minhaFila().flatMap(x => x.id !== id ? [x] : m ? [{...x, ...m}] : [])); }, // m nulo tira da fila
+    // Foto de uma leitura já feita. Nome novo a cada vez, para a antiga não aparecer no lugar.
+    async poeFoto(id, foto){
+      if (!foto) return rpc('por_foto', {p_id: id, p_foto: null});
+      const c = `${sessao.user.id}/${id}-${crypto.randomUUID().slice(0, 8)}.jpg`, r = await sb.storage.from('fotos').upload(c, await (await fetch(foto)).blob(), {contentType: 'image/jpeg'}).catch(e => ({error: e}));
+      if (r.error) throw r.error.status || r.error.statusCode ? Object.assign(new Error('A foto não subiu. Tente de novo.'), {tipo: 'regra'}) : traduz({message: r.error.message});
+      try{ await rpc('por_foto', {p_id: id, p_foto: c}); }catch(e){ this.apagaFoto(c); throw e; }
+    },
+    // O que o convite mostra a quem ainda não entrou: o convite, nulo se não vale mais, ou indefinido se não deu para saber.
+    async espia(codigo){ try{ const {data, error} = await sb.rpc('espiar_convite', {p_codigo: codigo}); return error ? undefined : data; }catch{ return undefined; } },
     async busca(q){
       const {data, error} = await sb.functions.invoke('buscar-livros', {body: {q}});
       return error ? {livros: [], falta: navigator.onLine === false ? 'rede' : 'catalogo'} : data;
