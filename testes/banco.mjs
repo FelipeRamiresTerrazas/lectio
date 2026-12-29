@@ -12,6 +12,7 @@ export async function novoBanco(nome){
   const adm = new pg.Client({...conexao, database: 'postgres'}); await adm.connect();
   await adm.query(`drop database if exists ${nome} with (force)`); await adm.query(`create database ${nome}`); await adm.end();
   const pool = new pg.Pool({...conexao, database: nome, max: 5});
+  pool.on('error', e => { if (e.code !== '57P01') throw e; }); // a conexão parada cai quando o banco de teste é apagado no fim
   await pool.query(readFileSync(new URL('testes/base-local.sql', raiz), 'utf8'));
   const pasta = new URL('supabase/migrations/', raiz);
   for (const f of readdirSync(pasta).filter(f => f.endsWith('.sql')).sort()) await pool.query(readFileSync(new URL(f, pasta), 'utf8'));

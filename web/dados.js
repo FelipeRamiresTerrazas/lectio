@@ -71,7 +71,7 @@ const Dados = (() => {
   // Toda leitura passa pela fila, com ou sem internet: assim nenhuma se perde se a conexão cair no meio.
   function enviaFila(){ return enviando ??= envia().finally(() => { enviando = null; }); }
   async function envia(){
-    const recusadas = [];
+    const recusadas = [], novas = [];
     for (let x; (x = minhaFila()[0]);){
       const atraso = Math.min(1e6, Math.max(0, Math.round((Date.now() - new Date(x.quando)) / 1000))), caminho = x.foto ? `${x.eu}/${x.id}.jpg` : null;
       try{
@@ -81,6 +81,7 @@ const Dados = (() => {
           if (error && !/exists|duplicate/i.test(error.message)){ if (!error.status && !error.statusCode) throw traduz({message: error.message}); foto = null; recusadas.push('A leitura foi salva, mas a foto não subiu.'); }
         }
         await rpc('registrar_leitura', {p_id: x.id, p_livro: x.livro, p_ate: x.ate, p_segundos_atras: atraso < 90 ? 0 : atraso, p_foto: foto});
+        novas.push(x.id);
         if (x.trecho) await rpc('publicar_trecho', {p_id: x.trecho.id, p_grupo: x.trecho.grupo, p_livro: x.livro, p_trecho: x.trecho.trecho, p_pagina: x.ate});
       }catch(e){
         if (e.tipo !== 'regra') throw e; // rede ou sessão: fica na fila
@@ -88,11 +89,58 @@ const Dados = (() => {
       }
       gravaFila(minhaFila().filter(y => y.id !== x.id));
     }
+    // Avisar o grupo não segura a tela nem dá erro para quem leu: o servidor decide se vale um aviso.
+    if (window.LECTIO.notificacoes) for (const leitura of novas) sb.functions.invoke('avisar', {body: {leitura}}).catch(() => {});
     return recusadas;
   }
 
+  /* ---------- notificações neste aparelho ---------- */
+  const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const Avisos = {
+    ligados: false,
+    // 'instalar': no iPhone só o app na Tela de Início recebe; 'nao': o navegador não tem; 'bloqueados': a pessoa negou antes.
+    situacao(iphone, instalado){
+      if (!window.LECTIO.notificacoes) return 'embreve';
+      if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) return iphone && !instalado ? 'instalar' : 'nao';
+      return Notification.permission === 'denied' ? 'bloqueados' : this.ligados ? 'ligados' : 'desligados';
+    },
+    async inscricao(){ const r = await navigator.serviceWorker.getRegistration(); return r?.pushManager ? r.pushManager.getSubscription() : null; },
+    async chave(){
+      const k = Guarda.le('chave'); if (k) return k;
+      const {data, error} = await sb.functions.invoke('avisar', {body: {acao: 'chave'}}); if (error || !data?.chave) return null;
+      Guarda.poe('chave', data.chave); return data.chave;
+    },
+    manda(i){ return rpc('ligar_avisos', {p_endereco: i.endpoint, p_chave: b64(i.getKey('p256dh')), p_segredo: b64(i.getKey('auth'))}); },
+    // Só depois de um toque: a permissão vem antes de qualquer pedido à rede, senão o iPhone recusa.
+    async liga(){
+      const p = await Notification.requestPermission(); if (p !== 'granted') return false;
+      const k = await this.chave(); if (!k) throw Object.assign(new Error('Não deu para ligar agora. Confira a internet e tente de novo.'), {tipo: 'rede'});
+      const r = await navigator.serviceWorker.getRegistration() || await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+      let i = await r.pushManager.getSubscription();
+      if (i && (Guarda.le('avisos') !== sessao.user.id || i.options?.applicationServerKey && b64(i.options.applicationServerKey) !== k)){ await i.unsubscribe(); i = null; }
+      try{ i ??= await r.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))}); }
+      catch(e){ console.error(e); throw Object.assign(new Error('Este navegador não conseguiu ligar as notificações. Tente pelo Chrome ou pelo app instalado.'), {tipo: 'regra'}); }
+      try{ await this.manda(i); }catch(e){ await i.unsubscribe().catch(() => {}); throw e; }
+      Guarda.poe('avisos', sessao.user.id); return this.ligados = true;
+    },
+    async desliga(){
+      const i = await this.inscricao().catch(() => null); this.ligados = false; Guarda.poe('avisos', null);
+      if (!i) return;
+      await i.unsubscribe().catch(() => {}); // daqui em diante nada mais chega, mesmo que o servidor não saiba ainda
+      await rpc('desligar_avisos', {p_endereco: i.endpoint}).catch(() => {});
+    },
+    // Ao abrir: confirma no servidor o que está ligado, ou desfaz o que ficou de outra conta.
+    async acerta(){
+      this.ligados = false; const i = await this.inscricao().catch(() => null), meu = Guarda.le('avisos') === sessao?.user.id;
+      if (!i) return Guarda.poe('avisos', null);
+      if (!meu || Notification.permission !== 'granted') return void await i.unsubscribe().catch(() => {});
+      this.ligados = true; await this.manda(i).catch(() => {});
+    },
+  };
+
   const fotos = {};
   return {
+    Avisos,
     sb, rpc, enviaFila, minhaFila,
     get eu(){ return sessao?.user.id; }, get email(){ return sessao?.user.email; },
     // Devolve de que link a pessoa veio ('signup', 'recovery') ou o erro dele.
@@ -116,7 +164,7 @@ const Dados = (() => {
       const {error} = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: RAIZ, queryParams: {prompt: 'select_account'}}});
       if (error) throw traduzConta(error);
     },
-    async sai(){ gravaFila([]); await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite']) Guarda.poe(k, null); sessao = null; },
+    async sai(){ gravaFila([]); await Avisos.desliga().catch(() => {}); await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite']) Guarda.poe(k, null); sessao = null; },
     poeNaFila(x){ return gravaFila([...minhaFila(), {...x, eu: sessao.user.id}]); },
     async busca(q){
       const {data, error} = await sb.functions.invoke('buscar-livros', {body: {q}});

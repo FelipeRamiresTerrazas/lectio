@@ -8,3 +8,17 @@ self.addEventListener('fetch', e => {
   // A casca inteira vem da mesma versão; uma versão nova entra na próxima abertura.
   e.respondWith(caches.open(VERSAO).then(async c => (e.request.mode === 'navigate' ? await c.match('./') : await c.match(e.request, {ignoreSearch: true})) || fetch(e.request)));
 });
+
+// Notificações: sempre mostra algo, porque o iPhone corta a permissão de quem recebe um aviso e não mostra.
+self.addEventListener('push', e => {
+  let d = {}; try{ d = e.data.json(); }catch{}
+  e.waitUntil(self.registration.showNotification(d.titulo || 'Lectio', {body: d.corpo || 'Tem leitura nova no grupo.', lang: 'pt-BR', icon: 'icones/192.png', badge: 'icones/selo-96.png', ...(d.etiqueta && {tag: d.etiqueta, renotify: true})}));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(js => {
+    const j = js.find(j => j.url.startsWith(self.registration.scope)); // o domínio tem outros sites
+    if (!j) return self.clients.openWindow(self.registration.scope + '#grupo');
+    j.postMessage({abre: 'grupo'}); return j.focus();
+  }));
+});

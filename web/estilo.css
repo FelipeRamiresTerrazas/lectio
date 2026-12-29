@@ -197,7 +197,12 @@ select{font:inherit;color:inherit}
 .google{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;padding:0 12px;border-radius:10px;background:#fff;border:1px solid #747775;color:#1f1f1f;font:500 14px/20px "Google Sans",Figtree,sans-serif}
 .google svg{flex:none}
 body.ocupado .entrada :is(.cheio,.google){opacity:.6}
+/* o texto do botão de instalar na entrada segue o fundo vinho */
+.entrada .bt.fino{border-color:#ffffff80;color:#fff}
 /* números soltos: na Marcellus o zero é um círculo perfeito e parece um botão; na Literata ele é oval */
 .passo input,.passo output,.lugar .pos,.lugar .pts{font-family:var(--l);font-variant-numeric:lining-nums}
 .passo input{font-size:42px;font-weight:500}.passo output{font-size:29px}.lugar .pos{font-size:27px}.lugar .pts{font-size:31px}
 .passo output small,.lugar .pts small{font-family:Figtree,sans-serif}
+.streak{display:flex;align-items:center;gap:10px;background:#0003;border-radius:12px;padding:10px 14px;justify-self:start}
+.streak .ic{width:28px;height:28px;color:var(--sobre2)}.streak.on .ic{color:var(--marca);fill:#ffd93b33}
+.streak b{font:600 32px/1 var(--l);font-variant-numeric:lining-nums}.streak span{font-weight:600;line-height:1.25}.streak small{display:block;font-weight:400}

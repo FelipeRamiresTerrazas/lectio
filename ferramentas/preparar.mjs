@@ -20,6 +20,10 @@ writeFileSync(w('icones/lectio.svg'), svg(112, 1.12));
 for (const [nome, px, s] of [['192.png', 192, svg(112, 1.12)], ['512.png', 512, svg(112, 1.12)], ['mascara-512.png', 512, svg(0, .94)], ['apple-180.png', 180, svg(0, 1.12)]])
   await sharp(Buffer.from(s), {density: 300}).resize(px, px).png().toFile(w('icones/' + nome).pathname);
 
+// Ícone pequeno da barra do Android: ele usa só o contorno, então é branco no transparente.
+const barra = (x, y, l) => `<rect x="${x}" y="${y}" width="${l}" height="${78 - y}" rx="3"/>`;
+await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><g fill="#fff">${barra(20, 34, 16)}${barra(40, 16, 18)}${barra(62, 40, 16)}<rect x="12" y="80" width="72" height="6" rx="2"/></g></svg>`), {density: 300}).resize(96, 96).png().toFile(w('icones/selo-96.png').pathname);
+
 const lista = d => readdirSync(w(d)).flatMap(f => statSync(w(d + f)).isDirectory() ? lista(d + f + '/') : [d + f]);
 const arquivos = lista('').filter(f => f !== 'sw.js' && !f.endsWith('.txt') && !f.startsWith('.') && !f.startsWith('_')).sort(), h = createHash('sha256');
 for (const f of arquivos) h.update(f).update(readFileSync(w(f)));

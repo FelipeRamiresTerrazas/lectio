@@ -164,3 +164,25 @@ test('listas: a fila guarda a ordem que a pessoa escolheu', async () => {
   const fila = async () => (await ver()).estante.filter(e => e.lista === 'fila').map(e => e.livro);
   assert.deepEqual(await fila(), [x, y, z]); await db.rpc(a, 'ordenar_fila', {p_livros: [z, x, y]}); assert.deepEqual(await fila(), [z, x, y]);
 });
+
+/* ---------- Day streak ---------- */
+const dias = async (id, quem = id) => (await db.rpc(id, 'carregar', {})).dias[quem];
+test('Day streak: qualquer leitura vale, hoje sem ler não quebra, um dia inteiro sem ler zera', async () => {
+  await db.relogio(sp('2027-03-01', '10:00')); const a = await db.pessoa('Diana'), l = await db.livro(a); assert.deepEqual(await dias(a), {n: 0, hoje: false}); // sem grupo também conta
+  await db.le(a, l, 1); assert.deepEqual(await dias(a), {n: 1, hoje: true}); await db.le(a, l, 1); assert.equal((await dias(a)).n, 1);
+  await db.relogio(sp('2027-03-02', '10:00')); await db.le(a, l, 1); await db.relogio(sp('2027-03-03', '23:50')); assert.deepEqual(await dias(a), {n: 2, hoje: false});
+  await db.le(a, l, 1); assert.deepEqual(await dias(a), {n: 3, hoje: true});
+  await db.relogio(sp('2027-03-04', '23:59')); assert.equal((await dias(a)).n, 3); await db.relogio(sp('2027-03-05', '00:01')); assert.deepEqual(await dias(a), {n: 0, hoje: false});
+  await db.le(a, l, 1); assert.equal((await dias(a)).n, 1);
+});
+test('Day streak: a leitura sem internet vale no dia em que foi feita', async () => {
+  await db.relogio(sp('2027-03-08', '20:00')); const a = await db.pessoa('Elza'), l = await db.livro(a); await db.le(a, l, 5);
+  await db.relogio(sp('2027-03-10', '08:00')); assert.equal((await dias(a)).n, 0); await db.le(a, l, 5, {p_segundos_atras: 12 * 3600}); assert.deepEqual(await dias(a), {n: 2, hoje: false});
+});
+test('Day streak: o grupo vê o número; anulada não conta; quem é de fora não aparece', async () => {
+  await db.relogio(sp('2027-03-14', '10:00')); const a = await db.pessoa('Fred'), b = await db.pessoa('Gal'), fora = await db.pessoa('Hel'), l = await db.livro(b), lf = await db.livro(fora); await db.le(b, l, 5); await db.le(fora, lf, 5);
+  await db.relogio(sp('2027-03-15', '10:00')); const g = await db.grupo(a); await db.rpc(b, 'entrar_no_grupo', {p_codigo: g.codigo}); const x = await db.le(b, l, 5);
+  const r = (await db.rpc(a, 'carregar', {})).dias; assert.deepEqual(r[b], {n: 2, hoje: true}); assert.deepEqual(r[a], {n: 0, hoje: false}); assert.equal(r[fora], undefined);
+  await db.rpc(a, 'anular_leitura', {p_leitura: x, p_grupo: g.g}); assert.deepEqual(await dias(a, b), {n: 1, hoje: false});
+  assert.deepEqual((await db.como(fora, 'select pessoa from privado.dias_seguidos($1)', [g.g])).map(y => y.pessoa), [fora]); // pedir por um grupo alheio não mostra ninguém dele
+});

@@ -19,7 +19,7 @@ export function sessaoDe(id, email){
 export async function sobe(db, porta = 0){
   const est = {caiu: false, buscas: 0, falta: null, codigos: new Map(), arquivos: new Map(),
     // entrada: google ligado?, confirmação de e-mail desligada?, envia para qualquer endereço?; contas e e-mails enviados
-    google: true, autoconfirma: false, envia: true, contas: new Map(), emails: []};
+    google: true, autoconfirma: false, envia: true, contas: new Map(), emails: [], avisos: [], notificacoes: true};
   const recusa = (s, code, extra) => Object.assign(new Error(code), {conta: s, corpo: {code: s, error_code: code, msg: code, ...extra}});
   function manda_email(email, tipo, id, volta){ if (!est.envia) throw recusa(400, 'email_address_not_authorized'); const x = sessaoDe(id, email); est.emails.push({email, tipo, link: `${volta}#access_token=${x.access_token}&expires_in=3600&refresh_token=${x.refresh_token}&token_type=bearer&type=${tipo}`}); }
   const srv = http.createServer(async (req, res) => {
@@ -35,7 +35,7 @@ export async function sobe(db, porta = 0){
         if (u.pathname === '/' || u.pathname === '/lectio'){ res.writeHead(302, {location: '/lectio/' + u.search}); return res.end(); }
         if (!u.pathname.startsWith('/lectio/')) return manda(404, {});
         const f = decodeURIComponent(u.pathname.slice(7)).replace(/^\/$/, '/index.html'); if (f.includes('..')) return manda(400, {});
-        if (f === '/config.js'){ res.writeHead(200, {'content-type': 'text/javascript'}); return res.end(`window.LECTIO = {url: location.origin, chave: 'local', semCopia: true, enviaEmail: ${est.envia}};`); }
+        if (f === '/config.js'){ res.writeHead(200, {'content-type': 'text/javascript'}); return res.end(`window.LECTIO = {url: location.origin, chave: 'local', semCopia: true, notificacoes: ${est.notificacoes}, enviaEmail: ${est.envia}};`); }
         const c = await readFile(new URL('../web' + f, import.meta.url)).catch(() => null); if (!c) return manda(404, {});
         res.writeHead(200, {'content-type': TIPOS[extname(f)] || 'application/octet-stream'}); return res.end(c);
       }
@@ -81,6 +81,11 @@ export async function sobe(db, porta = 0){
         const a = JSON.parse(corpo.toString() || '{}'), ks = Object.keys(a).filter(k => /^p_[a-z_]+$/.test(k));
         const r = await db.como(eu, `select to_jsonb(public.${fn}(${ks.map((k, i) => `${k} => $${i + 1}`).join(', ')})) as v`, ks.map(k => a[k]), eu ? 'authenticated' : 'anon');
         return manda(200, r[0]?.v ?? null);
+      }
+      if (parte === 'functions' && resto === 'avisar'){
+        const b = JSON.parse(corpo); if (b.acao === 'chave') return manda(200, {chave: 'B' + 'k'.repeat(86)});
+        const [{v}] = await db.como(eu, 'select public.preparar_aviso($1, $2) v', [b.leitura, eu], 'service_role'); if (v) est.avisos.push(v);
+        return manda(200, {enviados: v?.aparelhos.length || 0});
       }
       if (parte === 'functions'){ est.buscas++; const {q} = JSON.parse(corpo); return manda(200, {livros: est.falta ? [] : LIVROS.filter(b => (b.titulo + b.autor).toLowerCase().includes(q.toLowerCase())), falta: est.falta}); }
       // fotos

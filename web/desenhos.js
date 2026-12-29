@@ -59,7 +59,7 @@ const ICONES = {
   grupo:'<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v3M8 20h8M10 17h4v3h-4z"/>',
   mural:'<path d="M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12h5"/>',
   estante:'<path d="M4 4h16v16H4zM4 12h16M8 5v6M11 5v6M15 13v6M12 13v6"/>',
-  mais:'<path d="M12 5v14M5 12h14"/>', menos:'<path d="M5 12h14"/>',
+  mais:'<path d="M12 5v14M5 12h14"/>', celular:'<path d="M7 3h10v18H7zM10.5 18h3"/>', fogo:'<path d="M12 3c1 4 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 1-3.500 2-4.500.3 1.500 1 2.300 2 2.500C10.500 8.500 10.500 6 12 3z"/>', menos:'<path d="M5 12h14"/>',
   sol:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>',
   lua:'<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
   busca:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>', fechar:'<path d="m6 6 12 12M18 6 6 18"/>',

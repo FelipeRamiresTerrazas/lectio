@@ -11,7 +11,7 @@ const abertas = [];
 const espera = async (f, oque = f, ms = 4000) => { const t = Date.now(); let r; while (!(r = await f())){ if (Date.now() - t > ms) assert.fail('não aconteceu: ' + oque); await new Promise(r => setTimeout(r, 15)); } return r; };
 
 // Abre o app como o aparelho de uma pessoa. "memoria" é o que ficou guardado no aparelho entre uma abertura e outra.
-async function aparelho(id, {memoria = {}, caminho = '/'} = {}){
+async function aparelho(id, {memoria = {}, caminho = '/', prepara} = {}){
   const erros = [], vc = new VirtualConsole(); vc.on('jsdomError', e => { if (!/navigation|scrollTo/i.test(e.message)) erros.push(e.message); }); vc.on('error', (...a) => erros.push(a.join(' ')));
   if (id && !memoria['lectio:sessao']) memoria['lectio:sessao'] = JSON.stringify(sessaoDe(id, 'x@exemplo.com'));
   const dom = await JSDOM.fromURL(srv.url + '/lectio' + caminho, {runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, virtualConsole: vc, beforeParse(w){
@@ -19,6 +19,7 @@ async function aparelho(id, {memoria = {}, caminho = '/'} = {}){
     Object.defineProperty(w, 'crypto', {value: crypto}); w.matchMedia = () => ({matches: false, addEventListener(){}});
     const P = w.HTMLDialogElement.prototype; P.showModal = function(){ this.setAttribute('open', ''); }; P.close = function(){ this.removeAttribute('open'); this.dispatchEvent(new w.Event('close')); };
     for (const [k, v] of Object.entries(memoria)) w.localStorage.setItem(k, v);
+    prepara?.(w);
   }});
   const w = dom.window, d = w.document; abertas.push(w);
   const a = {
@@ -154,4 +155,51 @@ test('entrada: erros claros, campos para o gerenciador de senhas e Google deslig
   await a.toca('google'); await a.le('Google ainda não está pronta', '#erroE'); assert.equal(e('#eNome').value, 'Zé');
   await a.toca('modoE', 'entrar'); assert.equal(e('#eSenha').autocomplete, 'current-password'); assert.equal(e('#eEmail').value, 'ze@exemplo.com');
   srv.caiu = true; await a.envia({eSenha: '12345678'}); await a.le('Confira a internet', '#erroE'); srv.caiu = false; modoServidor(); assert.deepEqual(a.erros, []);
+});
+
+/* ---------- Day streak, notificações e instalação ---------- */
+test('Day streak: aparece no Hoje e no grupo, e sobe na hora com a leitura guardada sem internet', async () => {
+  await db.relogio(new Date(Date.now() - 864e5).toISOString()); const x = await db.pessoa('Nilo'), y = await db.pessoa('Olívia'), g = await db.grupo(x); await db.rpc(y, 'entrar_no_grupo', {p_codigo: g.codigo}); const l = await db.livro(x, 'Iracema', 144); await db.le(x, l, 3);
+  await db.relogio(new Date().toISOString()); const a = await aparelho(x); await a.le('Leia hoje para chegar a 2', '.streak'); assert.equal(a.texto('.streak b'), '1');
+  srv.caiu = true; await a.toca('ler'); await a.toca('lerSoma', '5'); await a.toca('salvarLer'); await a.toca('fechar'); await a.le('2 dias seguidos lendo', '.streak'); srv.caiu = false; a.w.dispatchEvent(new a.w.Event('online')); await espera(() => !a.texto('#tela').includes('guardada aqui')); await a.le('2 dias seguidos lendo', '.streak');
+  const b = await aparelho(y, {caminho: '/#grupo'}); await b.le('Day streak 2'); await b.le('Day streak 0'); await b.toca('pessoa', x); await b.le('Day streak 2', '#folha'); assert.deepEqual([...a.erros, ...b.erros], []);
+});
+
+// Um navegador com notificações de mentira. "reg" fica fora da página, como o service worker de verdade.
+const comAvisos = (n, permissao = 'default', resposta = 'granted') => { const reg = {sub: null, vezes: 0}; reg.pushManager = {getSubscription: async () => reg.sub, subscribe: async o => { assert.equal(o.userVisibleOnly, true); assert.equal(o.applicationServerKey.length, 65); reg.vezes++; return reg.sub = {endpoint: `https://fcm.googleapis.com/fcm/send/${n}-${reg.vezes}`, options: {applicationServerKey: o.applicationServerKey}, getKey: k => new Uint8Array(k === 'auth' ? 16 : 65).fill(7), unsubscribe: async () => { reg.sub = null; return true; }}; }};
+  return {reg, prepara: w => { w.PushManager = class {}; w.Notification = {permission: permissao, requestPermission: async () => w.Notification.permission = permissao = resposta}; Object.defineProperty(w.navigator, 'serviceWorker', {value: Object.assign(new w.EventTarget(), {getRegistration: async () => reg, register: async () => reg, ready: Promise.resolve(reg)})}); }}; };
+const donos = async n => (await db.sql('select pessoa from privado.aparelhos where endereco like $1', [`%/${n}-%`])).map(x => x.pessoa);
+
+test('notificações: liga com um toque, o amigo recebe, desliga e somem ao sair da conta', async () => {
+  await db.relogio(new Date().toISOString()); const x = await db.pessoa('Pilar'), y = await db.pessoa('Quim'), g = await db.grupo(x); await db.rpc(y, 'entrar_no_grupo', {p_codigo: g.codigo}); await db.livro(y, 'Macunaíma', 200);
+  const cel = comAvisos('pilar'), a = await aparelho(x, {prepara: cel.prepara, memoria: {'lectio:instalarNao': 'true'}}); await a.le('Saber quando alguém lê'); assert.equal(cel.reg.vezes, 0); assert.deepEqual(await donos('pilar'), []); // nada antes do toque
+  await a.toca('avisos'); await a.le('Notificações ligadas'); assert.deepEqual(await donos('pilar'), [x]); assert.ok(!a.texto('#tela').includes('Saber quando alguém lê'));
+  srv.avisos.length = 0; const b = await aparelho(y); await b.le('Macunaíma'); await b.toca('ler'); await b.toca('lerSoma', '10'); await b.toca('salvarLer'); await espera(() => srv.avisos.length === 1, 'avisar'); assert.equal(srv.avisos[0].corpo, 'Leu 10 páginas de Macunaíma'); assert.deepEqual(srv.avisos[0].aparelhos.map(z => z.endereco), ['https://fcm.googleapis.com/fcm/send/pilar-1']);
+  const a2 = await aparelho(x, {prepara: cel.prepara, memoria: a.memoria()}); await a2.toca('ir', 'perfil'); await espera(() => a2.el('avisos').getAttribute('aria-checked') === 'true', 'continuar ligado'); await a2.toca('avisos'); await espera(() => a2.el('avisos').getAttribute('aria-checked') === 'false'); assert.deepEqual(await donos('pilar'), []); assert.equal(cel.reg.sub, null);
+  await a2.toca('avisos'); assert.deepEqual(await donos('pilar'), [x]); await a2.toca('sair'); await a2.toca('confirmado'); await a2.le('Esqueci minha senha'); assert.deepEqual(await donos('pilar'), []); assert.equal(cel.reg.sub, null);
+  assert.deepEqual([...a.erros, ...b.erros, ...a2.erros], []);
+});
+
+test('notificações: outra conta no mesmo aparelho não herda; negadas e sem suporte dizem o que fazer', async () => {
+  const x = await db.pessoa('Raul'), y = await db.pessoa('Sofia'); await db.grupo(x); await db.grupo(y); const cel = comAvisos('raul'), a = await aparelho(x, {prepara: cel.prepara, memoria: {'lectio:instalarNao': 'true'}}); await a.toca('avisos'); assert.deepEqual(await donos('raul'), [x]);
+  const m = a.memoria(); delete m['lectio:sessao']; const b = await aparelho(y, {prepara: cel.prepara, memoria: m}); await espera(() => cel.reg.sub === null, 'desfazer'); await b.toca('ir', 'perfil'); assert.equal(b.el('avisos').getAttribute('aria-checked'), 'false');
+  const neg = comAvisos('neg', 'default', 'denied'), c = await aparelho(x, {prepara: neg.prepara}); await c.toca('ir', 'perfil'); await c.toca('avisos'); await c.le('ficaram bloqueadas'); await c.le('Estão bloqueadas para o Lectio'); assert.ok(c.el('avisos').disabled); assert.equal(neg.reg.vezes, 0);
+  const d = await aparelho(x); await d.toca('ir', 'perfil'); await d.le('Este navegador não recebe notificações'); assert.deepEqual([...a.erros, ...b.erros, ...c.erros, ...d.erros], []);
+});
+
+const agente = ua => w => Object.defineProperty(w.navigator, 'userAgent', {value: ua});
+const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1', AND = 'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
+test('instalar: pedido do navegador quando existe; senão, os passos de cada lugar; some depois de instalado', async () => {
+  const id = await db.pessoa('Tina'); const a = await aparelho(id, {prepara: agente(AND)}); await a.le('Lectio na tela do celular'); await a.toca('instalar'); await a.le('Adicionar à tela inicial', '#folha'); await a.toca('fechar');
+  let pedidos = 0; const e = Object.assign(new a.w.Event('beforeinstallprompt', {cancelable: true}), {prompt(){ pedidos++; }, userChoice: Promise.resolve({outcome: 'accepted'})}); a.w.dispatchEvent(e); assert.ok(e.defaultPrevented);
+  await a.toca('instalar'); await a.le('Instalando'); assert.equal(pedidos, 1); assert.equal(a.el('instalar'), undefined); await a.toca('ir', 'perfil'); assert.equal(a.el('instalar'), undefined);
+  const i = await aparelho(null, {prepara: agente(IOS), caminho: '/#convite=0123456789abcdef0123'}); await i.toca('instalar'); await i.le('Adicionar à Tela de Início', '#folha'); await i.le('só chegam no Lectio aberto por esse ícone', '#folha');
+  const p = await aparelho(id, {prepara: agente(IOS)}); await p.toca('ir', 'perfil'); await p.le('elas só chegam com o Lectio na tela do celular'); assert.ok(p.el('avisos').disabled);
+  const z = await aparelho(null, {prepara: agente(IOS.replace(/Version.*/, 'Mobile/15E148 Instagram 400.0')), caminho: '/#convite=0123456789abcdef0123'}); await z.toca('instalar'); await z.le('dentro de outro app', '#folha'); await z.le('/lectio/#convite=0123456789abcdef0123', '#folha');
+  const pronto = await aparelho(id, {prepara: w => { w.matchMedia = q => ({matches: /standalone/.test(q), addEventListener(){}}); }}); await pronto.le('Day streak'); assert.equal(pronto.el('instalar'), undefined); assert.deepEqual([...a.erros, ...i.erros, ...p.erros, ...z.erros, ...pronto.erros], []);
+});
+
+test('com as notificações ainda desligadas no projeto, nada delas aparece', async () => {
+  srv.notificacoes = false; const cel = comAvisos('cedo'), id = await db.pessoa('Ugo'); await db.grupo(id); const a = await aparelho(id, {prepara: cel.prepara, memoria: {'lectio:instalarNao': 'true'}}); await a.le('Day streak'); assert.equal(a.el('avisos'), undefined);
+  await a.toca('ir', 'perfil'); assert.equal(a.el('avisos'), undefined); assert.ok(a.el('instalar')); srv.notificacoes = true; assert.deepEqual(a.erros, []);
 });

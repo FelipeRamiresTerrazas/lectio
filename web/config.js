@@ -1,4 +1,5 @@
 // Endereço e chave pública do projeto de dados. Esta chave pode ficar à vista: quem protege os dados são as regras do banco.
 // enviaEmail: passe para true quando o projeto tiver um remetente próprio (Authentication > Emails > SMTP). Sem ele, o Supabase só manda
 // e-mail para a equipe do projeto, e o app avisa que ainda não dá para recuperar a senha.
-window.LECTIO = {enviaEmail: false, url: 'https://nmbzotxeqwalkykrbtwl.supabase.co', chave: 'sb_publishable__XWd2KJoD7UweKGfRAX6dg_41a9k1-t'};
+// notificacoes: true depois que a migração lectio_notificacoes e a função avisar estiverem no projeto.
+window.LECTIO = {enviaEmail: false, notificacoes: false, url: 'https://nmbzotxeqwalkykrbtwl.supabase.co', chave: 'sb_publishable__XWd2KJoD7UweKGfRAX6dg_41a9k1-t'};
