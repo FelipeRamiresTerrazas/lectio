@@ -48,6 +48,8 @@ const AVATARES = (() => {
     dragao: ['Dragão', '#2b8f8a', '#8c1f3f', dois(() => p('M26 70 3 44Q5 60 3 72L14 76z', '#ee7352') + p('M33 25Q21 18 23 3 35 7 43 20z', '#ffe3b0')) + p('M43 19 50 5 57 19z', '#ee7352') + p('M30 23Q50 13 70 23 79 38 72 48 82 58 74 68 50 78 26 68 18 58 28 48 21 38 30 23z', '#2b8f8a') + p('M29 55Q50 47 71 55 77 62 71 67 50 74 29 67 23 62 29 55z', '#8fd0d2', liso) + e(41, 59, 2.4, 2, K, 0, liso) + e(59, 59, 2.4, 2, K, 0, liso) + linha('M39 66Q50 70 61 66', K, 2.2) + olhos(38, 62, 39, 4.6)],
   };
 })();
+// As 8 cores que o cadastro sorteia para ficar atrás do avatar. A mesma lista está no banco (privado.novo_perfil e privado.salvar_cor).
+const FUNDOS_AVATAR = [['#ffd93b', 'Amarelo'], ['#8fd0d2', 'Turquesa'], ['#f3a38c', 'Coral'], ['#f4b9cb', 'Rosa'], ['#c9b8ee', 'Lilás'], ['#efe0c6', 'Creme'], ['#9fc3e8', 'Azul'], ['#b5d99c', 'Verde']];
 const FANTASIA = new Set(['anao', 'elfo', 'fada', 'mago', 'bruxa', 'vampiro', 'lobisomem', 'sereia', 'fantasma', 'duende', 'ogro', 'ciclope', 'medusa', 'unicornio', 'fenix', 'curupira']);
 const GRUPOS_AVATAR = [['Criaturas de fantasia', id => FANTASIA.has(id)], ['Bichos', id => !FANTASIA.has(id)]];
 const temAvatar = id => Object.hasOwn(AVATARES, id ?? '');

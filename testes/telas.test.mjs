@@ -408,6 +408,41 @@ test('excluir a conta: diz o que vai, só com a palavra escrita, e a pessoa volt
   const c = await aparelho(null, {caminho: '/#excluir'}); await c.le('Entre na conta que você quer excluir.'); assert.equal(c.d.querySelector('#eNome'), null); assert.ok(g); assert.deepEqual([...a.erros, ...b.erros, ...c.erros], []);
 });
 
+/* ---------- Premium (prévia) e estatísticas ---------- */
+test('premium: só quem cuida do app vê a chave e os cadeados; para os outros, tudo aberto', async () => {
+  await db.relogio(sp(HOJE)); const op = await db.pessoa('Dona'), x = await db.pessoa('Otto'), g = await db.grupo(op); await db.rpc(x, 'entrar_no_grupo', {p_codigo: g.codigo}); await db.sql('insert into privado.operadores values ($1)', [op]);
+  const lv = await db.livro(op, 'Til', 100); await db.livro(x, 'Til', 100); await db.rpc(op, 'salvar_avatar', {p_avatar: 'dragao'}); const presos = (q, t) => [...q.d.querySelectorAll('[data-a="premium"]' + (t ? `[data-v="${t}"]` : ''))];
+  const o = await aparelho(x, {caminho: '/#perfil', memoria: {'lectio:acesso': '"gratis"'}}); await o.le('Aparência'); assert.equal(o.el('acesso'), undefined); assert.equal(presos(o).length, 0); assert.equal(o.el('numeros'), undefined, 'as estatísticas ainda não aparecem para os outros'); await o.toca('avatar'); assert.equal(presos(o).length, 0); await o.toca('fechar');
+  const a = await aparelho(op, {caminho: '/#perfil', memoria: {'lectio:cor': '"mar"'.replace('mar', 'marinho')}}); await a.le('Ver o app como'); assert.equal(presos(a).length, 0, 'começa como Premium'); assert.equal(a.el('acesso', 'premium').getAttribute('aria-pressed'), 'true');
+  await a.toca('acesso', 'gratis'); assert.equal(presos(a, 'cor').length, 6, '8 cores, menos o vinho e a que já usa'); assert.ok(a.el('corApp', 'marinho')); assert.equal(presos(a, 'numeros').length, 1); assert.equal(a.el('numeros'), undefined);
+  assert.match(presos(a, 'cor')[0].getAttribute('aria-label'), /, do Premium$/); await a.toca('premium', 'cor'); await a.le('8 cores do app', '#folha'); assert.ok(!/R\$|assin|compr/i.test(a.texto('#folha'))); await a.toca('voltar'); assert.equal(a.d.documentElement.dataset.cor, 'marinho');
+  await a.toca('avatar'); await a.toca('grupoAvatar', '0'); assert.equal(a.d.querySelectorAll('[data-a=bicho][data-v]:not([data-v=""])').length, 8); assert.equal(presos(a, 'avatar').length, 8); await a.toca('grupoAvatar', '1'); assert.equal(presos(a, 'avatar').length, 7); assert.ok(a.el('bicho', 'dragao'), 'o avatar que já usa fica'); await a.toca('fechar');
+  assert.ok(a.el('novoGrupo'), 'grupos não têm limite'); const m = a.memoria(); const b = await aparelho(op, {caminho: '/#perfil', memoria: m}); await b.le('Ver o app como'); assert.equal(presos(b, 'cor').length, 6, 'a escolha fica no aparelho'); await b.toca('acesso', 'premium'); assert.equal(presos(b).length, 0);
+  await b.toca('acesso', 'gratis'); await b.toca('sair'); await b.toca('confirmado'); await b.le('Entrar'); assert.ok(!b.memoria()['lectio:acesso'] || b.memoria()['lectio:acesso'] === 'null'); await db.sql('delete from privado.operadores'); assert.ok(lv); assert.deepEqual([...o.erros, ...a.erros, ...b.erros], []);
+});
+test('estatísticas: do primeiro dia aos números de duas semanas, com a leitura que espera a internet e sem as dos outros', async () => {
+  const x = await db.pessoa('Vera'), y = await db.pessoa('Zeca'); await db.sql('insert into privado.operadores values ($1)', [x]); await db.relogio(sp('2026-12-07')); const g = await db.grupo(x); await db.rpc(y, 'entrar_no_grupo', {p_codigo: g.codigo}); const b1 = await db.livro(x, 'Til', 400), b2 = await db.livro(y, 'Til', 400);
+  const n = await aparelho(x, {caminho: '/#perfil'}); await n.toca('numeros'); await n.le('0páginas lidas', '#folha'); await n.le('Registre uma leitura de Til', '#folha'); await n.toca('fechar');
+  await db.le(y, b2, 99); await db.le(x, b1, 20); const a = await aparelho(x, {caminho: '/#perfil'}); await a.toca('numeros'); await a.le('20páginas lidas', '#folha'); await a.le('Por volta de 26 dez', '#folha'); await a.le('Conta feita com só 1 dia', '#folha'); await a.le('Faltam 13 dias para aparecer', '#folha'); await a.le('leituras em dois meses', '#folha');
+  for (const d of ['2026-12-14', '2026-12-16', '2026-12-21', '2026-12-28', '2027-01-04']){ await db.relogio(sp(d)); await db.le(x, b1, 20); }
+  const c = await aparelho(x, {caminho: '/#hoje'}); await c.le('Til', '.cartao'); srv.caiu = true; await c.toca('registrar'); await c.le('1 leitura guardada aqui'); await c.toca('ir', 'perfil'); await c.toca('numeros'); await espera(() => /internet/i.test(c.texto('#aviso')), 'aviso sem internet'); assert.equal(c.d.querySelector('#folha[open] .numeros'), null); srv.caiu = false;
+  await c.toca('numeros'); await c.le('Segunda', '#folha'); await c.le('Últimos 29 dias', '#folha'); await c.le('até hoje', '#folha'); assert.equal(c.d.querySelectorAll('.meses p').length, 2); assert.match(c.texto('.numeros'), /13\dpáginas lidas/); await db.sql('delete from privado.operadores'); assert.deepEqual([...n.erros, ...a.erros, ...c.erros], []);
+});
+
+test('cor de fundo do avatar: só na conta de quem cuida, com cadeado no grátis, e o grupo vê a cor nova', async () => {
+  await db.relogio(sp(HOJE)); const op = await db.pessoa('Iara'), x = await db.pessoa('Joel'), g = await db.grupo(op); await db.rpc(x, 'entrar_no_grupo', {p_codigo: g.codigo}); await db.sql('insert into privado.operadores values ($1)', [op]); await db.sql(`update public.perfis set cor = '#8fd0d2' where id = $1`, [op]);
+  const cor = async q => (await db.sql('select cor from public.perfis where id = $1', [q]))[0].cor, antes = await cor(x);
+  const o = await aparelho(x, {caminho: '/#perfil'}); await o.toca('avatar'); assert.equal(o.el('fundo'), undefined); assert.ok(!o.texto('#folha').includes('Cor de fundo')); await o.toca('fechar');
+  const a = await aparelho(op, {caminho: '/#perfil'}); await a.toca('avatar'); assert.equal(a.el('fundo', '#8fd0d2').getAttribute('aria-pressed'), 'true'); assert.equal(a.d.querySelectorAll('[data-a=fundo]').length, 8);
+  await a.toca('fundo', '#c9b8ee'); assert.match(a.d.querySelector('#folha .trofeu .avatar').getAttribute('style'), /c9b8ee|201, 184, 238/); assert.equal(await cor(op), '#8fd0d2', 'só muda ao salvar'); await a.toca('salvarAvatar'); await a.le('Cor de fundo salva', '#aviso'); assert.equal(await cor(op), '#c9b8ee');
+  await a.toca('avatar'); await a.toca('fundo', '#b5d99c'); await a.toca('grupoAvatar', '1'); await a.toca('bicho', 'gato'); await a.toca('salvarAvatar'); await a.le('Avatar salvo: gato', '#aviso'); assert.equal(await cor(op), '#b5d99c');
+  const b = await aparelho(x, {caminho: '/#grupo'}); await espera(() => /b5d99c|181, 217, 156/.test(b.d.querySelector(`[data-a=pessoa][data-v="${op}"] .avatar`)?.getAttribute('style')), 'o amigo vê a cor');
+  await a.toca('acesso', 'gratis'); await a.toca('avatar'); assert.equal(a.d.querySelectorAll('[data-a=premium][data-v=fundo]').length, 7); assert.ok(a.el('fundo', '#b5d99c'), 'a cor que já usa fica'); await a.toca('premium', 'fundo'); await a.le('cor de fundo do seu avatar', '#folha');
+  // O servidor confere: nem outra pessoa, nem cor fora da lista, nem quem não entrou
+  await assert.rejects(db.rpc(x, 'salvar_cor', {p_cor: '#ffd93b'}), /ainda não pode ser escolhida/); await assert.rejects(db.rpc(op, 'salvar_cor', {p_cor: '#000000'}), /não existe/); await assert.rejects(db.rpc(op, 'salvar_cor', {p_cor: null}), /não existe/); await assert.rejects(db.como(null, `select public.salvar_cor('#ffd93b')`, [], 'anon'), /permission denied/);
+  assert.equal(await cor(x), antes); await db.sql('delete from privado.operadores'); assert.deepEqual([...o.erros, ...a.erros, ...b.erros], []);
+});
+
 /* ---------- versão nova com o app aberto ---------- */
 // O service worker de mentira avisa que outra versão assumiu; o jsdom não recarrega, então contamos os pedidos de recarregar.
 const comVersao = (controla = true) => { const v = {}; v.prepara = w => { v.sw = Object.assign(new w.EventTarget(), {controller: controla ? {} : null, getRegistration: async () => null, register: async () => null, ready: Promise.resolve()}); Object.defineProperty(w.navigator, 'serviceWorker', {value: v.sw}); v.chega = () => v.sw.dispatchEvent(new w.Event('controllerchange')); }; return v; };

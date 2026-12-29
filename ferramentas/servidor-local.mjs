@@ -79,9 +79,13 @@ export async function sobe(db, porta = 0){
         return manda(200, {});
       }
       if (parte === 'rest'){
-        if (resto === 'trofeus' && u.searchParams.get('select') === 'pontos,desafios(semanas,grupos(nome))'){ // a única leitura direta do app; como o PostgREST, com as regras de leitura da pessoa
+        if (resto === 'trofeus' && u.searchParams.get('select') === 'pontos,desafios(semanas,grupos(nome))'){ // uma das duas leituras diretas do app; como o PostgREST, com as regras de leitura da pessoa
           const [d, p] = ['desafio', 'pessoa'].map(k => u.searchParams.get(k)?.replace(/^eq\./, '')); if (est.semTrofeu) return manda(500, {message: 'fora'});
           return manda(200, await db.como(eu, `select t.pontos, (select jsonb_build_object('semanas', d.semanas, 'grupos', (select jsonb_build_object('nome', g.nome) from public.grupos g where g.id = d.grupo)) from public.desafios d where d.id = t.desafio) as desafios from public.trofeus t where t.desafio = $1 and t.pessoa = $2`, [d, p]));
+        }
+        if (resto === 'leituras' && u.searchParams.get('select') === 'id,livro,paginas,lida_em'){ // as estatísticas: as minhas leituras, de mil em mil
+          const p = u.searchParams.get('pessoa').slice(3), de = Number(u.searchParams.get('offset') || 0), n = Math.min(1000, Number(u.searchParams.get('limit') || 1000));
+          return manda(200, await db.como(eu, 'select id, livro, paginas, lida_em from public.leituras where pessoa = $1 order by lida_em, id offset $2 limit $3', [p, de, n]));
         }
         const fn = /^rpc\/([a-z_]+)$/.exec(resto)?.[1]; if (!fn) return manda(404, {code: 'PGRST125', message: 'só funções'});
         const a = JSON.parse(corpo.toString() || '{}'), ks = Object.keys(a).filter(k => /^p_[a-z_]+$/.test(k));

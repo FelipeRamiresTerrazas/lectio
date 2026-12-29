@@ -138,6 +138,16 @@ textarea{resize:vertical;min-height:84px}
 .cores button{padding-inline:0;align-content:center}.opcoes.bichos button{font-size:13px;padding-inline:0}.bichos .avatar{width:56px;height:56px}
 .opcoes.quatro{grid-template-columns:repeat(4,minmax(0,1fr))}.opcoes.cinco{grid-template-columns:repeat(5,minmax(0,1fr))}.opcoes.cinco button{font-size:13px}
 
+/* Premium: o desenho perde a cor, mas o nome continua legível */
+.preso{position:relative;color:var(--fraco)}.preso :is(.cor,.avatar,img,i),.item.preso>.ic{filter:grayscale(1);opacity:.45}
+.cadeado{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--papel);color:var(--ink);box-shadow:0 0 0 1px var(--borda)}.preso .cadeado .ic{width:15px;height:15px;padding:0;background:none;border-radius:0}
+button.preso:not(.item) .cadeado{position:absolute;top:2px;right:2px}.trofeu>.ic{width:64px;height:64px;color:var(--marca)}
+
+/* estatísticas */
+.numeros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center;font-size:14px;color:var(--fraco)}.numeros b{display:block;font:34px/1.2 var(--t);color:var(--vinho)}
+.grande{font:26px/1.25 var(--t);color:var(--vinho);margin-block:2px 4px}
+.meses{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,72px);gap:10px;align-items:end;text-align:center;font-size:14px}.meses p{position:relative;display:grid;gap:4px;justify-items:center}.meses b{font-weight:600}.meses i{display:block;width:100%;border-radius:6px 6px 2px 2px;background:var(--vinho)}.meses{padding-bottom:18px}.meses small{position:absolute;top:100%;font-size:12px;white-space:nowrap}
+
 /* post */
 .previa{display:grid;place-items:center}.previa canvas{display:block;height:auto;max-width:100%;border-radius:10px;box-shadow:0 6px 24px #0006}
 .previa .story{width:min(29dvh,270px);aspect-ratio:9/16}.previa .vertical{width:min(37dvh,336px);aspect-ratio:4/5}.previa .quadrado{width:min(40dvh,340px);aspect-ratio:1}

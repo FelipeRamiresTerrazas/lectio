@@ -58,6 +58,10 @@ const fimDe = d => somaDias(d.inicio, d.semanas*7 - 1);
 const fase = () => !S.desafio ? 'nenhum' : S.desafio.encerrado ? 'encerrado' : S.hoje < S.desafio.inicio ? 'marcado' : 'valendo';
 const esconde = q => S.protecao.esconder.includes(q); // bloqueio, nos dois sentidos: somem frases, comentários e fotos; os pontos ficam
 const denunciasEm = g => S.protecao.denuncias.filter(x => !g || x === g).length; // só as que eu posso decidir
+// Prévia do Premium: os cadeados só existem para quem cuida do app, e só enquanto a chave do perfil está em "Grátis". O que a pessoa já usa nunca se fecha.
+const gratis = () => !!S?.protecao.cuido && Guarda.le('acesso') === 'gratis';
+const preso = (tipo, v, atual) => gratis() && !Premium.livre(tipo, v) && (v ?? '') !== (atual ?? '');
+const livresAntes = (tipo, l) => gratis() ? [...l.filter(x => Premium.livre(tipo, x[0])), ...l.filter(x => !Premium.livre(tipo, x[0]))] : l;
 const pagsDia = (q,dia) => S.leituras.reduce((n,l) => n + (l.quem === q && l.dia === dia && !l.anulada && (l.conta || !S.grupo) ? l.paginas : 0), 0);
 const metasSemana = (q,seg) => [0,1,2,3,4,5,6].filter(i => pagsDia(q, somaDias(seg,i)) >= S.desafio.meta).length;
 const pontos = p => p.pontos.reduce((a,b) => a+b, 0);
@@ -79,6 +83,9 @@ const bolinha = (p, bicho, cls='') => `<span class="avatar ${cls}" style="backgr
 const bichoDe = id => S.avatares?.[id] || null;
 const avatar = (q, cls) => bolinha(pessoa(q), bichoDe(q), cls);
 const bt = (a,txt,cls='',v='',extra='') => `<button class="bt ${cls}" data-a="${a}" data-v="${esc(v)}" ${extra}>${txt}</button>`;
+const cadeado = () => `<span class="cadeado">${ic('cadeado')}</span>`;
+// Uma opção de escolha: aberta, faz o que faz; presa, fica em cinza, com cadeado, e o toque explica.
+const opcao = (tipo, a, v, atual, rot, marcada, dentro) => preso(tipo, v, atual) ? `<button class="preso" data-a="premium" data-v="${tipo}" aria-label="${rot}, do Premium">${dentro}${cadeado()}</button>` : `<button data-a="${a}" data-v="${v}" aria-pressed="${marcada}" aria-label="${rot}">${dentro}</button>`;
 const icone = (a,n,rot,v='',extra='') => `<button class="redondo" data-a="${a}" data-v="${esc(v)}" aria-label="${esc(rot)}" ${extra}>${ic(n)}</button>`;
 // Duas contas diferentes: o Day streak são dias seguidos com alguma leitura; a outra, semanas seguidas com a meta do grupo completa.
 const diasDe = id => S.dias[id] || {n:0, hoje:false};
@@ -107,6 +114,7 @@ function linhaRanking(x){
   const {p,pts,pos} = x, b = p.livro && livro(p.livro), n = pagsDia(p.id,S.hoje), dias = diasDe(p.id).n;
   return `<li><button class="lugar ${p.id === EU ? 'eu' : ''}" data-a="pessoa" data-v="${p.id}"><span class="pos" aria-label="${pts ? `${pos}º lugar` : 'sem pontos ainda'}">${pts ? pos + 'º' : '·'}</span>${avatar(p.id)}<span><strong>${esc(p.nome)}${dias ? `<small class="fg" aria-label="Day streak ${dias}">${ic('fogo')}${dias}</small>` : ''}</strong><small class="uma">${n ? `<b class="leu">leu ${n} hoje</b> · ` : ''}${b ? esc(b.titulo) : 'sem livro aberto'}</small></span><span class="pts">${pts}<small>${pts === 1 ? 'ponto' : 'pontos'}</small></span></button></li>`;
 }
+const itemPreso = (tipo,n,t,sub) => `<button class="item preso" data-a="premium" data-v="${tipo}" aria-label="${t}, do Premium">${ic(n)}<span class="cresce"><b>${t}</b><small>${sub}</small></span>${cadeado()}</button>`;
 const item = (a,n,t,sub = '',v = '') => `<button class="item" data-a="${a}" data-v="${esc(v)}">${ic(n)}<span class="cresce"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>${ic('vai')}</button>`;
 function livroLinha(id, sub, a='livro'){
   const b = livro(id), n = progresso(id), t = paginasDe(id);
@@ -287,8 +295,9 @@ const telas = {
     return `<header class="campo"><div class="dentro estreito" style="padding-bottom:22px">${topo()}<h1><button class="meunome" data-a="avatar">${avatar(EU,'g')}<span>${esc(p.nome)}<small>${bichoDe(EU) ? 'Trocar avatar' : 'Escolher avatar'}</small></span></button></h1></div></header>${faixa()}
     <div class="corpo estreito">
       ${ts.length ? `<section class="sec"><h2>Troféus</h2><div class="opcoes" style="grid-template-columns:repeat(2,minmax(0,1fr))">${ts.map(t => trofeuGanho(t, true)).join('')}</div></section>` : ''}
-      <section class="sec"><h2>Suas leituras</h2><ul class="atos">${historico(EU,5)}</ul></section>
-      <section class="sec"><h2>Aparência</h2><div class="seg" role="group" aria-label="Claro ou escuro">${[['auto','Aparelho'],['claro','Claro'],['escuro','Escuro']].map(([v,t]) => `<button data-a="modo" data-v="${v}" aria-pressed="${modo===v}">${t}</button>`).join('')}</div><div class="opcoes quatro cores" role="group" aria-label="Cor do app">${Aparencia.CORES.map(([v,t,topo]) => `<button data-a="corApp" data-v="${v}" aria-pressed="${corApp===v}"><i class="cor" style="background:${topo}"></i>${t}</button>`).join('')}</div><small>Só muda neste aparelho.</small></section>
+      <section class="sec"><h2>Suas leituras</h2><ul class="atos">${historico(EU,5)}</ul>${S.protecao.cuido ? `<div>${gratis() ? itemPreso('numeros','hoje','Estatísticas','Seu ritmo e a previsão do livro') : item('numeros','hoje','Estatísticas','Seu ritmo e a previsão do livro')}</div>` : ''}</section>
+      <section class="sec"><h2>Aparência</h2><div class="seg" role="group" aria-label="Claro ou escuro">${[['auto','Aparelho'],['claro','Claro'],['escuro','Escuro']].map(([v,t]) => `<button data-a="modo" data-v="${v}" aria-pressed="${modo===v}">${t}</button>`).join('')}</div><div class="opcoes quatro cores" role="group" aria-label="Cor do app">${Aparencia.CORES.map(([v,t,topo]) => opcao('cor','corApp',v,corApp,t,corApp===v,`<i class="cor" style="background:${topo}"></i>${t}`)).join('')}</div><small>Só muda neste aparelho.</small></section>
+      ${S.protecao.cuido ? `<section class="sec"><h2>Ver o app como</h2><div class="seg" role="group" aria-label="Tipo de acesso">${[['gratis','Grátis'],['premium','Premium']].map(([v,t]) => `<button data-a="acesso" data-v="${v}" aria-pressed="${gratis() === (v === 'gratis')}">${t}</button>`).join('')}</div><small>Só você vê esta chave. Para os outros, tudo continua aberto.</small></section>` : ''}
       <section class="sec"><h2>Ajustes</h2>${aparelho()}<div>${item('meuNome','estante','Mudar nome')}${item('novoGrupo','grupo',S.grupo ? 'Criar outro grupo' : 'Criar grupo')}${item('tenhoConvite','convite','Tenho um convite')}${S.protecao.bloqueei.length ? item('bloqueados','proibido','Pessoas bloqueadas',String(S.protecao.bloqueei.length)) : ''}${denunciasEm() ? item('denuncias','bandeira',`${plural(denunciasEm(),'denúncia','denúncias')} para ver`) : ''}${item('sair','fechar','Sair da conta',esc(Dados.email || ''))}${item('excluir','proibido','Excluir conta','Apaga tudo o que é seu, sem volta')}</div></section>
     </div>`;
   },
@@ -374,8 +383,8 @@ const folhas = {
   criarPost(f){
     const T = f.trofeu, b = !T && livro(f.livro), {dias,hoje} = numerosPost(), M = T ? Post.TROFEUS : Post.MODELOS;
     return {t:T ? 'Post do troféu' : 'Criar post', c:`<div class="vitrine previa"><canvas id="postTela" class="${f.tamanho}" role="img"></canvas></div>
-      <div class="pilha"><p class="rot">Modelo: <span class="leve">${M[f.modelo][0]}</span></p><div class="abas fundos" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Modelo">${Object.entries(M).map(([k,o]) => `<button data-a="postModelo" data-v="${k}" aria-pressed="${f.modelo===k}" aria-label="${o[0]}"><img src="${Post.miniPronta(k,f.cor,T) || minisAntes[(T?.id || '') + k] || VAZIA}" data-mini="${k}" alt="" width="72" height="72"></button>`).join('')}</div></div>
-      <div class="pilha"><p class="rot">Cor: <span class="leve">${f.cor ? Post.CORES[f.cor].nome : 'a do modelo'}</span></p><div class="abas tintas" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Cor">${[['',null],...Object.entries(Post.CORES)].map(([k,c]) => { const P = c || Post.CORES[M[f.modelo][1]]; return `<button data-a="postCor" data-v="${k}" aria-pressed="${(f.cor||'')===k}" aria-label="${c ? c.nome : 'A cor do modelo'}"><i style="background:linear-gradient(135deg,${P.fundo[0]} 50%,${P.detalhe} 50%)">${c ? '' : ic('desfaz')}</i></button>`; }).join('')}</div></div>
+      <div class="pilha"><p class="rot">Modelo: <span class="leve">${M[f.modelo][0]}</span></p><div class="abas fundos" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Modelo">${livresAntes(T ? 'trofeu' : 'modelo', Object.entries(M)).map(([k,o]) => opcao(T ? 'trofeu' : 'modelo','postModelo',k,f.modelo,o[0],f.modelo===k,`<img src="${Post.miniPronta(k,f.cor,T) || minisAntes[(T?.id || '') + k] || VAZIA}" data-mini="${k}" alt="" width="72" height="72">`)).join('')}</div></div>
+      <div class="pilha"><p class="rot">Cor: <span class="leve">${f.cor ? Post.CORES[f.cor].nome : 'a do modelo'}</span></p><div class="abas tintas" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Cor">${[['',null],...Object.entries(Post.CORES)].map(([k,c]) => { const P = c || Post.CORES[M[f.modelo][1]]; return opcao(T ? 'trofeu' : 'corPost','postCor',k,f.cor,c ? c.nome : 'A cor do modelo',(f.cor||'')===k,`<i style="background:linear-gradient(135deg,${P.fundo[0]} 50%,${P.detalhe} 50%)">${c ? '' : ic('desfaz')}</i>`); }).join('')}</div></div>
       <div class="seg" role="group" aria-label="Tamanho">${Object.entries(Post.TAMANHOS).map(([k,o]) => `<button data-a="postTamanho" data-v="${k}" aria-pressed="${f.tamanho===k}">${o[0]}<br><small>${o[1]}</small></button>`).join('')}</div>
       ${T ? `<div>${T.grupo ? chavePost(f,'verGrupo',`Mostrar o nome do grupo`) : ''}${T.pontos ? chavePost(f,'verPontos',`Mostrar ${contaTrofeu(T)}`) : ''}</div>
       <p class="fraco">Só aparece o que é seu: nenhum nome ou foto de outra pessoa. A imagem é feita no seu aparelho.</p>` : `<div class="pilha"><label for="postFrase">Frase do livro</label><textarea id="postFrase" data-i="postFrase" maxlength="${Math.max(Post.LIMITE, f.frase.length)}" placeholder="Escreva ou cole uma frase. Sem ela, o post mostra só o livro.">${esc(f.frase)}</textarea><small id="postConta" aria-live="polite">${contaPost(f)}</small></div>
@@ -384,10 +393,11 @@ const folhas = {
       p:podeEnviarImagem() ? `${bt('postEnviar',`${ic('envia')}Compartilhar`,'vinho largo','',postPronto?'':'disabled')}${bt('postBaixar','Baixar imagem','texto largo','',postPronto?'':'disabled')}` : bt('postBaixar','Baixar imagem','vinho largo','',postPronto?'':'disabled')};
   },
   avatar(f){
-    const p = pessoa(EU);
+    const eu = pessoa(EU), p = {...eu, cor:f.cor}; // a cor escolhida já aparece em todos
     return {t:'Seu avatar', c:`<div class="vitrine"><div class="trofeu">${bolinha(p,f.bicho,'gg')}</div></div>
+      ${S.protecao.cuido ? `<div class="pilha"><p class="rot">Cor de fundo</p><div class="abas tintas" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Cor de fundo">${FUNDOS_AVATAR.map(([c,n]) => opcao('fundo','fundo',c,eu.cor,n,f.cor===c,`<i style="background:${c}"></i>`)).join('')}</div></div>` : ''}
       <div class="seg" role="group" aria-label="Tipo de avatar">${GRUPOS_AVATAR.map(([t],i) => `<button data-a="grupoAvatar" data-v="${i}" aria-pressed="${f.grupo===i}">${t}</button>`).join('')}</div>
-      <div class="opcoes quatro bichos" role="group" aria-label="${GRUPOS_AVATAR[f.grupo][0]}">${Object.entries(AVATARES).filter(([k]) => GRUPOS_AVATAR[f.grupo][1](k)).map(([k,o]) => `<button data-a="bicho" data-v="${k}" aria-pressed="${f.bicho===k}">${bolinha(p,k)}${o[0]}</button>`).join('')}</div>${bt('bicho','Usar só a inicial','texto largo','',`aria-pressed="${!f.bicho}"`)}<p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarAvatar','Salvar avatar','vinho largo')};
+      <div class="opcoes quatro bichos" role="group" aria-label="${GRUPOS_AVATAR[f.grupo][0]}">${livresAntes('avatar', Object.entries(AVATARES).filter(([k]) => GRUPOS_AVATAR[f.grupo][1](k))).map(([k,o]) => opcao('avatar','bicho',k,bichoDe(EU),o[0],f.bicho===k,bolinha(p,k)+o[0])).join('')}</div>${bt('bicho','Usar só a inicial','texto largo','',`aria-pressed="${!f.bicho}"`)}<p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarAvatar','Salvar avatar','vinho largo')};
   },
   foto(f){ const l = S.leituras.find(x => x.id === f.id), url = l.fotoLocal || Dados.foto(l.foto); return {t:`${esc(pessoa(l.quem).nome)}, ${dia(l.dia)}`, c:url ? `<img src="${esc(url)}" alt="Foto da leitura" style="width:100%;border-radius:10px">` : '<p class="fraco">A foto ainda está abrindo.</p>', p:l.quem !== EU ? bt('denunciar','Denunciar foto','texto largo','foto:'+l.id) : !l.anulada ? bt('tirarFoto','Tirar esta foto da leitura','texto largo',l.id) : ''}; },
   opcoes(f){
@@ -460,6 +470,16 @@ const folhas = {
       ${adm ? `<div class="linhaflex" style="flex-wrap:wrap">${bt('convidar',`${ic('convite')}Convidar`,'fino')}${bt('nomeGrupo','Mudar nome','fino')}</div>` : ''}
       <div class="bloco"><p class="rot">O que um admin faz</p><p>Convida e remove pessoas, prepara o desafio e o troféu, anula uma leitura duvidosa e apaga posts do mural.</p></div>
       ${adm && ['valendo','marcado'].includes(fase()) ? `<div>${bt('cancelar','Cancelar o desafio atual','texto')}</div>` : ''}<div>${bt('sairGrupo','Sair do grupo','texto')}</div>`};
+  },
+  premium(f){ return {t:'Premium', c:`<div class="vitrine"><div class="trofeu">${ic('cadeado')}</div></div><p>${Premium.FRASES[f.que]}</p>`, p:bt('voltar','Entendi','vinho largo')}; },
+  numeros(f){
+    const e = f.e, b = e.previsao, l = f.livro && livro(f.livro), linha = (nome, valor, nota) => `<li><span class="cresce">${nome}<br><small>${nota}</small></span>${valor ? `<b>${valor}</b>` : ''}</li>`;
+    const faltaDias = n => `${falta(n,'dia','dias')} para aparecer`, topo = Math.max(...e.meses.map(m => m.n), 1), nomeMes = k => data(k + '-01').toLocaleDateString('pt-BR',{month:'short'}).replace('.','');
+    const DIAS = ['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'], n1 = n => n.toLocaleString('pt-BR',{maximumFractionDigits:n < 10 ? 1 : 0});
+    return {t:'Suas estatísticas', c:`<div class="numeros">${[[e.paginas, e.paginas === 1 ? 'página lida' : 'páginas lidas'],[e.terminados, e.terminados === 1 ? 'livro terminado' : 'livros terminados'],[e.dias, e.dias === 1 ? 'dia com leitura' : 'dias com leitura']].map(([n,t]) => `<p><b>${n.toLocaleString('pt-BR')}</b>${t}</p>`).join('')}</div>
+      <div class="bloco"><p class="rot">Quando o livro termina</p>${b.falta ? `<p class="fraco">${{livro:'Comece um livro para ver a previsão.', leitura:`Registre uma leitura de ${esc(l?.titulo || '')} para ver a previsão.`, parado:`Faz mais de duas semanas que você não lê ${esc(l?.titulo || '')}. A previsão volta com a próxima leitura.`}[b.falta]}</p>` : `<p class="grande">${b.longe ? 'Daqui a mais de 2 anos' : `Por volta de ${diaCurto(b.dia)}${b.dia.slice(0,4) === S.hoje.slice(0,4) ? '' : ` de ${b.dia.slice(0,4)}`}`}</p><small>${esc(l.titulo)}: ${falta(b.resta,'página','páginas').toLowerCase()}. ${b.dias < 7 ? `Conta feita com só ${plural(b.dias,'dia','dias')}, então ainda pode mudar bastante.` : `Conta pelo seu ritmo nos últimos ${b.dias} dias.`}</small>`}</div>
+      <div class="pilha"><p class="rot">Seu ritmo</p><ul class="atos">${linha('Média por dia', e.media.falta ? '' : `${n1(e.media.n)} ${e.media.n === 1 ? 'página' : 'páginas'}`, !e.paginas ? 'Aparece depois de duas semanas de uso.' : e.media.falta ? faltaDias(e.media.falta) : `Últimos ${e.media.janela} dias, contando os dias sem leitura`)}${linha('Dia em que você mais lê', e.melhor.falta || !e.paginas ? '' : esc(lista(e.melhor.quais.map((i,k) => k ? DIAS[i].toLowerCase() : DIAS[i]))), !e.paginas ? 'Aparece depois de duas semanas de uso.' : !e.melhor.falta ? `Em média, ${n1(e.melhor.n)} páginas` : e.melhor.de === 'dias' ? faltaDias(e.melhor.falta) : `${falta(e.melhor.falta,'dia','dias')} com leitura para aparecer`)}</ul></div>
+      <div class="pilha"><p class="rot">Páginas por mês</p>${e.meses.length < 2 ? '<p class="fraco">Aparece quando você tiver leituras em dois meses, para comparar um com o outro.</p>' : `<div class="meses">${e.meses.map((m,i) => `<p><b>${m.n.toLocaleString('pt-BR')}</b><i style="height:${Math.max(3, Math.round(m.n/topo*96))}px"></i>${nomeMes(m.mes)}${i === e.meses.length - 1 ? '<small>até hoje</small>' : ''}</p>`).join('')}</div>`}</div>`};
   },
   convidar(){
     return {t:'Convidar amigos', c:`<p>Quem abrir este link e entrar na própria conta passa a fazer parte de <b>${esc(S.grupo.nome)}</b>.</p><p class="bloco link">${esc(linkConvite())}</p>
@@ -534,7 +554,7 @@ async function montaPost(f){
 async function abrePost(d){
   const g = Guarda.le('post') || {}, em = folhaAtual(), eu = pessoa(EU), bicho = temAvatar(bichoDe(EU)) ? bichoDe(EU) : null;
   await Post.prepara({id:bicho && bicho + eu.cor, svg:bicho && desenhoAvatar(bicho), cor:eu.cor, letra:[...eu.nome][0].toUpperCase()}); if (folhaAtual() !== em || !S) return; // fechou enquanto carregava
-  abre('criarPost', {modelo:Object.hasOwn(Post.MODELOS, g.modelo ?? '') ? g.modelo : 'estante', cor:Object.hasOwn(Post.CORES, g.cor ?? '') ? g.cor : null, tamanho:Post.TAMANHOS[g.tamanho] ? g.tamanho : 'story', verPaginas:false, verStreak:false, ...d, frase:d.frase || ''}); }
+  abre('criarPost', {modelo:Object.hasOwn(Post.MODELOS, g.modelo ?? '') && !preso('modelo', g.modelo) ? g.modelo : 'estante', cor:Object.hasOwn(Post.CORES, g.cor ?? '') && !preso('corPost', g.cor) ? g.cor : null, tamanho:Post.TAMANHOS[g.tamanho] ? g.tamanho : 'story', verPaginas:false, verStreak:false, ...d, frase:d.frase || ''}); }
 // O post de quem venceu: a medalha do desafio, com a frase, o grupo e os pontos da própria pessoa.
 async function abreTrofeu(v){
   const t = S.trofeus.find(x => x.quem === EU && x.desafioId === v), g = Guarda.le('postTrofeu') || {}, em = folhaAtual(); if (!t) return;
@@ -624,6 +644,12 @@ const acoes = {
   desfazer(){ const d = desfaz; desfaz = null; $('#aviso').classList.remove('on'); if (d) d(); },
   confirmado(){ const f = folhaAtual(); f.faz(); },
   modo(v){ modo = v; Guarda.poe('modo', v); tudo(); },
+  acesso(v){ Guarda.poe('acesso', v); pinta(); avisa(v === 'gratis' ? 'Agora você vê o app como no grátis' : 'Tudo aberto, como no Premium'); }, premium: v => abre('premium',{que:v}),
+  numeros: () => faz(async () => {
+    const fusoS = S.grupo?.fuso || 'America/Sao_Paulo', salvas = (await Dados.minhasLeituras()).map(x => ({...x, dia:diaNoFuso(x.lida_em, fusoS)})), vistas = new Set(salvas.map(x => x.id));
+    const id = S.estante.lendo[0], todas = [...salvas, ...S.leituras.filter(l => l.pendente && !vistas.has(l.id))]; // as que ainda esperam a internet também contam
+    abre('numeros',{livro:id, e:Estatisticas.conta(todas, {hoje:S.hoje, terminados:S.estante.terminei.length, livro:id && {id, total:paginasDe(id), pag:progresso(id)}})});
+  }),
   corApp(v){ corApp = Aparencia.valida(v); Guarda.poe('cor', corApp); tudo(); },
   lista(v){ ui.lista = v; pinta(); document.querySelector('.chip[aria-pressed=true]')?.scrollIntoView?.({block:'nearest',inline:'center'}); },
   async instalar(){
@@ -739,8 +765,11 @@ const acoes = {
     navigator.share({files:[arquivo]}).catch(e => { if (e.name === 'AbortError') return; console.error(e); avisa('Não deu para abrir o compartilhamento. Baixe a imagem e poste por lá.'); });
   },
   postBaixar(){ if (!postPronto) return; const a = document.createElement('a'), u = URL.createObjectURL(postPronto); a.href = u; a.download = postPronto.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); avisa('Imagem baixada'); },
-  avatar(){ const b = bichoDe(EU); abre('avatar',{bicho:b, grupo:temAvatar(b) && !FANTASIA.has(b) ? 1 : 0}); }, grupoAvatar(v){ folhaAtual().grupo = Number(v); pintaFolha(); }, bicho(v){ folhaAtual().bicho = v || null; pintaFolha(); },
-  salvarAvatar(){ const v = folhaAtual().bicho; return pede('salvar_avatar',{p_avatar:v},() => { ui.pilha.pop(); avisa(v ? `Avatar salvo: ${AVATARES[v][0].toLowerCase()}` : 'Voltou para a inicial'); }); },
+  avatar(){ const b = bichoDe(EU); abre('avatar',{bicho:b, cor:pessoa(EU).cor, grupo:temAvatar(b) && !FANTASIA.has(b) ? 1 : 0}); }, grupoAvatar(v){ folhaAtual().grupo = Number(v); pintaFolha(); }, bicho(v){ folhaAtual().bicho = v || null; pintaFolha(); }, fundo(v){ folhaAtual().cor = v; pintaFolha(); },
+  salvarAvatar(){
+    const {bicho:v, cor} = folhaAtual(), eu = pessoa(EU), pronto = () => { ui.pilha.pop(); avisa(v === bichoAntes && cor !== eu.cor ? 'Cor de fundo salva' : v ? `Avatar salvo: ${AVATARES[v][0].toLowerCase()}` : 'Voltou para a inicial'); }, bichoAntes = bichoDe(EU);
+    return faz(async () => { if (cor !== eu.cor) await Dados.rpc('salvar_cor',{p_cor:cor}); if (v !== bichoAntes || cor === eu.cor) await Dados.rpc('salvar_avatar',{p_avatar:v}); await recarrega(); pronto(); tudo(); });
+  },
   temaGrupo(v){ const novo = v === 'novo', t = (novo ? folhaAtual().tema : S.grupo.tema) || ''; abre('tema',{novo, tema:t, outro:!!t && !TEMAS.includes(t)}); },
   temaSet(v){ Object.assign(folhaAtual(), {tema:v, outro:false}); pintaFolha(); }, temaOutro(){ const f = folhaAtual(); if (!f.outro) Object.assign(f, {tema:'', outro:true}); pintaFolha(); $('#tOutro').focus({preventScroll:true}); },
   salvarTema(){
