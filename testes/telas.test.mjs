@@ -55,7 +55,7 @@ test('do convite ao troféu: duas pessoas, pela tela', async () => {
   // Davi acha um livro no catálogo, registra 12 páginas e manda uma frase
   await b.toca('ir', 'hoje'); await b.toca('escolher'); b.escreve('#buscaLer', 'torto'); await b.toca('doCatalogo', '0'); await b.le('Li até a página'); assert.equal(b.d.querySelector('#regAte').value, '10');
   await b.toca('regMais'); await b.toca('regMais'); await b.le('Registrar 12 páginas'); await b.toca('registrar'); await b.le('Meta de hoje cumprida'); await b.le('1 ponto, 1º lugar');
-  await b.toca('frase'); b.escreve('#aFrase', 'Quando retirei a faca da mala'); await b.toca('frasePublica'); await b.le('A frase está no mural');
+  await b.toca('frase'); b.escreve('#aFrase', 'Quando retirei a faca da mala'); assert.equal(b.el('frasePublica').textContent, 'Publicar no mural'); await b.toca('frasePublica'); await b.le('A frase está no mural');
   // Lia cadastra um livro à mão, lê 10 e empata
   await a.toca('ir', 'hoje'); await a.toca('escolher'); a.escreve('#buscaLer', 'livro raro'); await a.toca('manual'); a.escreve('#mAutor', 'Alguém'); a.escreve('#mPag', '90'); await a.toca('salvarManual'); await a.le('livro raro', '.cartao'); await a.toca('registrar');
   await a.le('1º lugar com Davi'); await a.toca('ir', 'grupo'); await a.le('Quando retirei a faca'); assert.ok(!a.texto('#tela ol').includes('semana'), 'semanas seguidas ficam na página da pessoa');
@@ -108,7 +108,7 @@ test('foto depois: sem internet vai junto com a leitura; dá para tirar; desisti
 });
 
 test('endereços antigos: a aba Mural virou parte do Grupo; o convite velho avisa', async () => {
-  await db.relogio(sp(HOJE)); const x = await db.pessoa('Ivo'); await db.grupo(x); const a = await aparelho(x, {caminho: '/#mural'}); await a.le('Mandar frase'); assert.equal(a.el('ir', 'grupo').getAttribute('aria-current') || a.d.querySelector('#nav [aria-current]')?.dataset.v, a.el('ir', 'grupo').getAttribute('aria-current') || 'grupo'); assert.equal(a.d.querySelectorAll('#nav button').length, 3);
+  await db.relogio(sp(HOJE)); const x = await db.pessoa('Ivo'); await db.grupo(x); const a = await aparelho(x, {caminho: '/#mural'}); await a.le('Compartilhar frase'); assert.equal(a.el('ir', 'grupo').getAttribute('aria-current') || a.d.querySelector('#nav [aria-current]')?.dataset.v, a.el('ir', 'grupo').getAttribute('aria-current') || 'grupo'); assert.equal(a.d.querySelectorAll('#nav button').length, 3);
   const b = await aparelho(null, {caminho: '/#convite=0123456789abcdef0123'}); await b.le('Esse convite não vale mais'); assert.equal(b.memoria()['lectio:convite'] ?? 'null', 'null'); assert.deepEqual([...a.erros, ...b.erros], []);
 });
 

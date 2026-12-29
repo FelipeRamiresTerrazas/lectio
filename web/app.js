@@ -276,7 +276,7 @@ const telas = {
     return `<header class="campo"><div class="dentro estreito">${topo(denunciasEm(S.grupo.id) ? `<button class="redondo" data-a="cuidar" aria-label="Cuidar do grupo, ${plural(denunciasEm(S.grupo.id),'denúncia','denúncias')} para ver">${ic('engrenagem')}<i class="ponto"></i></button>` : icone('cuidar','engrenagem','Cuidar do grupo'))}${outros}<div class="linhaflex cabeca"><div class="cresce"><small>${esc(S.grupo.nome)}${S.grupo.tema ? `, tema: ${esc(S.grupo.tema)}` : ''}</small><h1>${d ? esc(d.nome) : 'Sem desafio ainda'}</h1><p>${d ? `${quandoDesafio()}. ${pgs(d.meta)} por dia, ${d.freq}× por semana.` : adm ? 'Escolha a meta e comece.' : 'Um admin ainda vai preparar o desafio.'}</p></div>${d ? `<button data-a="trofeuVer" aria-label="Ver o troféu e as regras">${medalha(d.trofeu,84)}</button>` : ''}</div>
       ${!d && adm ? bt('novoDesafio','Preparar desafio','cheio largo') : f === 'encerrado' ? bt('resultado','Ver resultado','cheio largo') : ''}${so && adm ? bt('convidar',`${ic('convite')}Convidar amigos`,`${!d || f === 'encerrado' ? 'fino' : 'cheio'} largo`) : ''}</div></header>${faixa()}
     <div class="corpo estreito"><section class="sec" aria-label="Colocação"><ol class="solto">${ranking().map(linhaRanking).join('')}</ol></section>
-    <section class="sec"><header><h2>Mural</h2>${bt('frase',`${ic('marca')}Mandar frase`,'texto')}</header><div>${S.trechos.map(postHtml).join('') || '<p class="fraco">As frases que o grupo marcar aparecem aqui.</p>'}</div></section></div>`;
+    <section class="sec"><header><h2>Mural</h2>${bt('frase',`${ic('marca')}Compartilhar frase`,'texto')}</header><div>${S.trechos.map(postHtml).join('') || '<p class="fraco">As frases que o grupo marcar aparecem aqui.</p>'}</div></section></div>`;
   },
   estante(){
     return `<header class="campo"><div class="dentro estreito" style="padding-bottom:18px">${topo()}<h1 class="some">Livros</h1><div class="busca clara">${ic('busca')}<input type="search" id="busca" data-i="busca" value="${esc(ui.busca)}" placeholder="Buscar por título ou autor" aria-label="Buscar livro por título ou autor" autocomplete="off" enterkeyhint="search"></div></div></header>${faixa()}
@@ -424,7 +424,7 @@ const folhas = {
     const ops = [...new Set([f.livro, ...S.estante.lendo])];
     return {t:'Frase do livro', c:`${ops.length > 1 ? `<div class="abas" style="margin-inline:-18px;padding-inline:18px" role="group" aria-label="Livro">${ops.map(id => `<button class="chip" data-a="fraseLivro" data-v="${esc(id)}" aria-pressed="${f.livro===id}">${esc(livro(id).titulo)}</button>`).join('')}</div>` : `<p class="fraco">${esc(livro(f.livro).titulo)}</p>`}
       <div class="pilha"><label for="aFrase">Escreva ou cole a frase</label><textarea id="aFrase" data-i="campo" data-c="frase" maxlength="600" style="min-height:120px;font-family:var(--l);font-size:18px">${esc(f.frase||'')}</textarea></div><p class="erro" id="erroF" role="alert"></p>`,
-      p:`${S.grupo ? bt('frasePublica','Mandar ao mural','vinho largo') : ''}${bt('frasePost',`${ic('envia')}Criar post`,`${S.grupo ? 'fino' : 'vinho'} largo`)}`};
+      p:`${S.grupo ? bt('frasePublica','Publicar no mural','vinho largo') : ''}${bt('frasePost',`${ic('envia')}Criar post`,`${S.grupo ? 'fino' : 'vinho'} largo`)}`};
   },
   trofeuVer(){
     const d = S.desafio, f = fase(), n = ativos().length, premios = () => n < 3 ? 'Para quem terminar em 1º.' : `Ouro para o 1º lugar${n < 4 ? ' e prata para o 2º.' : ', prata para o 2º e bronze para o 3º.'}`;
@@ -806,7 +806,7 @@ const acoes = {
   },
   cancelar(){ abre('confirma',{t:'Cancelar desafio', texto:`${esc(S.desafio.nome)} termina agora, sem troféu, e os pontos dele somem da colocação. As leituras continuam nos livros. Não dá para desfazer.`, botao:'Cancelar desafio', faz:() => pede('cancelar_desafio',{p_desafio:S.desafio.id},() => { fecha(); avisa('Desafio cancelado'); })}); },
   // mural
-  // Uma frase, dois destinos. Ela só vai para o mural se a pessoa mandar.
+  // Uma frase, dois destinos. Ela só vai para o mural se a pessoa publicar.
   frase(v){ const id = v || livroDaVez() || S.estante.lendo[0] || S.estante.terminei[0]; if (!id) return acoes.escolher(); abre('frase',{livro:id, frase:reg.frase?.livro === id ? reg.frase.frase : ''}); $('#aFrase').focus({preventScroll:true}); },
   fraseLivro(v){ folhaAtual().livro = v; pintaFolha(); },
   frasePublica(){
