@@ -12,5 +12,8 @@ const Versao = (() => {
   sw?.addEventListener('controllerchange', () => { if (!tinha) return void (tinha = true); if (nova) return; nova = true; relogio = setInterval(tenta, 1000); tenta(); });
   for (const t of ['pointerdown', 'pointerup', 'keydown', 'input', 'change', 'wheel', 'touchmove']) addEventListener(t, () => { toque = Date.now(); }, {capture: true, passive: true});
   document.addEventListener('visibilitychange', () => { toque = Date.now(); }); // quem volta da câmera ainda vai receber a foto
+  // Um app instalado pode passar dias só indo e voltando, sem abrir de novo: ao voltar, pergunta se há versão nova, no máximo a cada 10 minutos.
+  let olhou = Date.now();
+  document.addEventListener('visibilitychange', () => { if (document.hidden || !sw || Date.now() - olhou < 6e5) return; olhou = Date.now(); sw.getRegistration().then(r => r?.update()).catch(() => {}); });
   return {quando(f){ quieto = f; tenta(); }};
 })();

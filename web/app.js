@@ -270,11 +270,11 @@ function ondeVale(id){
   const sim = gs.filter(g => valeNo(S, id, g)).map(g => g.nome);
   return `<div class="linhaflex"><p class="cresce"><span class="rot">Nos grupos com tema</span><br>${sim.length ? `Vale em ${esc(lista(sim))}` : 'Não vale em nenhum'}</p>${bt('vale','Mudar','texto',id)}</div>`;
 }
-// Quem do grupo já leu hoje, a própria pessoa primeiro. Sem número nem lugar: a colocação mora na aba Grupo.
+// Quem do grupo já leu hoje, a própria pessoa primeiro. Cada um é um botão que abre o que leu e o que está lendo. Sem número nem lugar: a colocação mora na aba Grupo.
 function quemLeu(){
-  const ids = ativos().map(p => p.id).filter(id => diasDe(id).hoje), v = [...ids.filter(id => id === EU), ...ids.filter(id => id !== EU)], nomes = v.map(id => id === EU ? 'Você' : esc(pessoa(id).nome)), MAX = 7;
-  const frase = !v.length ? 'Ninguém leu ainda hoje. Quem começa?' : v.length === 1 ? `${nomes[0]} já leu.` : v.length === ativos().length ? 'Todo o grupo já leu hoje.' : `${v.length <= 3 ? lista(nomes) : `${nomes.slice(0, v[0] === EU ? 3 : 2).join(', ')} e mais ${v.length - (v[0] === EU ? 3 : 2)}`} já leram.`;
-  return `<section class="sec"><header><h2>Quem já leu hoje</h2>${bt('ir','Ver grupo','texto','grupo')}</header>${v.length ? `<div class="quemleu" aria-hidden="true">${v.slice(0, MAX).map(id => avatar(id)).join('')}</div>` : ''}<p>${frase}</p></section>`;
+  const ids = ativos().map(p => p.id).filter(id => diasDe(id).hoje), v = [...ids.filter(id => id === EU), ...ids.filter(id => id !== EU)], MAX = v.length > 8 ? 7 : 8;
+  const frase = !v.length ? 'Ninguém leu ainda hoje. Quem começa?' : v.length === ativos().length ? 'Todo o grupo já leu hoje.' : v.length > MAX ? `E mais ${v.length - MAX}.` : '';
+  return `<section class="sec"><header><h2>Quem já leu hoje</h2>${bt('ir','Ver grupo','texto','grupo')}</header>${v.length ? `<ul class="quemleu">${v.slice(0, MAX).map(id => { const nome = id === EU ? 'Você' : esc(pessoa(id).nome); return `<li><button data-a="pessoa" data-v="${id}" aria-label="${nome}: ver o que leu hoje e o que está lendo">${avatar(id)}<span>${nome}</span></button></li>`; }).join('')}</ul>` : ''}${frase ? `<p>${frase}</p>` : ''}</section>`;
 }
 function semanaMini(){
   if (fase() !== 'valendo') return '';
@@ -403,10 +403,13 @@ const folhas = {
     return {t:'Cadastrar livro', c:`${campo('mTitulo','Título','titulo',f.titulo,'maxlength="200"')}${campo('mAutor','Autor','autor',f.autor,'maxlength="200"')}${campo('mPag','Número de páginas','paginas',f.paginas,'type="number" inputmode="numeric" min="1" max="20000"')}<p class="erro" id="erroF" role="alert"></p>`, p:bt('salvarManual','Continuar','vinho largo')};
   },
   pessoa(f){
-    const p = pessoa(f.id), x = lugar(p.id), b = p.livro && livro(p.livro), ts = trofeusDe(p.id);
+    const p = pessoa(f.id), x = lugar(p.id), ts = trofeusDe(p.id), MAX = 4;
+    // Dos colegas, o aparelho já tem o livro da vez; os outros de "Lendo" chegam logo depois de abrir (acoes.pessoa).
+    const lendo = p.id === EU ? S.estante.lendo.map(id => ({livro:id, pag:S.meu[id].pag, total:S.meu[id].total})) : f.lendo || (p.livro ? [p] : []), leuHoje = S.leituras.filter(l => l.quem === p.id && l.dia === S.hoje && !l.anulada);
     return {t:esc(p.nome), c:`<div class="linhaflex">${avatar(p.id,'g')}<p class="cresce">${S.desafio ? `${x.pts?`${x.pos}º lugar com `:''}${plural(x.pts,'ponto','pontos')}. ` : ''}${streakTexto(p.id)}${p.seq ? `, ${semanasTexto(p.seq)}` : ''}.</p></div>${p.id === EU && S.avatares ? bt('avatar', bichoDe(EU) ? 'Trocar avatar' : 'Escolher avatar','fino largo') : ''}
+      ${leuHoje.length ? `<div class="pilha"><p class="rot">Leu hoje</p>${leuHoje.map(l => `<p><b>${pgs(l.paginas)}</b> de ${esc(livro(l.livro).titulo)}, até a ${l.ate}</p>`).join('')}</div>` : ''}
+      ${lendo.length ? `<div class="pilha"><p class="rot">Lendo agora</p>${lendo.slice(0,MAX).map(x => { const b = livro(x.livro); return `<div class="livro">${capa(b,72)}<div><h3>${esc(b.titulo)}</h3><small>${esc(b.autor)}</small>${barra(x.pag,x.total)}<small>página ${x.pag} de ${x.total}</small></div></div>`; }).join('')}${lendo.length > MAX ? `<p class="fraco">E mais ${plural(lendo.length - MAX,'livro','livros')}.</p>` : ''}</div>` : ''}
       <div class="vitrine" style="margin-top:0;padding-bottom:0"><div class="pilha">${semanaVisual(p.id)}</div></div>
-      ${b ? `<div class="pilha"><p class="rot">Lendo agora</p><div class="livro">${capa(b,72)}<div><h3>${esc(b.titulo)}</h3><small>${esc(b.autor)}</small>${barra(p.pag,p.total)}<small>página ${p.pag} de ${p.total}</small></div></div></div>` : ''}
       ${ts.length?`<div class="pilha"><p class="rot">Troféus</p><div class="opcoes" style="grid-template-columns:repeat(2,minmax(0,1fr))">${ts.map(t => trofeuGanho(t)).join('')}</div></div>`:''}
       <div class="pilha"><p class="rot">Leituras</p><ul class="atos">${historico(p.id,12)}</ul></div>${p.id === EU ? '' : `<div class="miudos inicio"><button data-a="denunciar" data-v="pessoa:${p.id}">Denunciar</button>${S.protecao.bloqueei.some(b => b.id === p.id) ? `<button data-a="desbloquear" data-v="${p.id}">Desbloquear</button>` : `<button data-a="bloquear" data-v="${p.id}">Bloquear</button>`}</div>`}`};
   },
@@ -636,12 +639,12 @@ function avisa(txt, volta){
 const erroNaFolha = m => { const e = $('#erroF') || $('#erroE'); if (e) e.textContent = m; else avisa(m); };
 
 /* ---------- ir ao servidor ---------- */
-// Capa de verdade para os livros do Goodreads, sem a pessoa pedir nada: quatro por vez, com pausa, e no máximo 60 livros por abertura do app.
+// Capa de verdade para os livros do Goodreads, sem a pessoa pedir nada: quatro por vez, com pausa, e no máximo 60 livros a cada meia hora.
 // Só as capas mudam na tela; quem está no meio de uma leitura ou digitando não perde nada.
-let vendoCapas = false;
+let vendoCapas = false, capasDepois = 0;
 async function buscaCapas(){
   const sem = () => S?.livros ? Object.values(S.livros).filter(b => b.meu && !b.capa && b.google?.startsWith('goodreads:')).length : 0;
-  if (vendoCapas || !sem() || Guarda.le('semCapa') === sem()) return; vendoCapas = true;
+  if (vendoCapas || Date.now() < capasDepois || !sem() || Guarda.le('semCapa') === sem()) return; vendoCapas = true;
   try{
     for (let vez = 0; vez < 15 && estado === 'dentro'; vez++){
       const eu = EU, r = await Dados.capas(); if (!r || eu !== EU || !S) return;
@@ -651,7 +654,7 @@ async function buscaCapas(){
       if (!r.faltam) return void Guarda.poe('semCapa', sem()); // os que sobraram já foram procurados
       if (r.falta) return; await new Promise(ok => setTimeout(ok, window.LECTIO.pausaCapas ?? 4000));
     }
-  } finally { vendoCapas = false; }
+  } finally { vendoCapas = false; capasDepois = Date.now() + 18e5; }
 }
 async function recarrega(grupo){
   const j = await Dados.rpc('carregar', {p_grupo:grupo || Guarda.le('grupo')});
@@ -669,7 +672,7 @@ async function faz(fn){
 const pede = (fn, args, depois) => faz(async () => { const v = await Dados.rpc(fn,args); await recarrega(); await depois?.(v); tudo(); return v; });
 async function sincroniza(calado = true){ // manda o que ficou no aparelho e atualiza a tela
   if (ocupado || estado !== 'dentro') return;
-  try{ const r = await Dados.enviaFila(); await recarrega(); tudo(); fotos(); if (r.length) avisa(r[0]); mostraFim(); }
+  try{ const r = await Dados.enviaFila(); await recarrega(); tudo(); fotos(); if (r.length) avisa(r[0]); mostraFim(); buscaCapas(); }
   catch(e){ if (e.tipo === 'sessao') return foraDaConta(e.message); if (!e.tipo) console.error(e); semRede = e.tipo === 'rede' && (e.servidor ? 'servidor' : true); if (S) pinta(); if (!calado) avisa(e.message); }
 }
 function mostraFim(){ if (fase() === 'encerrado' && Guarda.le('visto') !== S.desafio.id && !ui.pilha.length && S.desafio.encerrado && pessoa(EU).pontos.length){ Guarda.poe('visto', S.desafio.id); abre('resultado'); } }
@@ -804,7 +807,7 @@ const acoes = {
     }
     return faz(async () => {
       let n = 0; for (let i = 0; i < livros.length; i += Goodreads.LOTE) n += await Dados.rpc('importar_livros',{p_livros:livros.slice(i, i + Goodreads.LOTE)}); // repetir depois de uma falha não duplica
-      await recarrega(); ui.busca = ''; ui.lista = livros.some(b => b.lista === 'lendo') ? 'lendo' : livros.some(b => b.lista === 'terminei') ? 'terminei' : 'quero'; fecha(); tudo(); ir('estante'); Guarda.poe('semCapa', null); buscaCapas(); avisa(n === 1 ? '1 livro entrou na sua estante' : `${n.toLocaleString('pt-BR')} livros entraram na sua estante`);
+      await recarrega(); ui.busca = ''; ui.lista = livros.some(b => b.lista === 'lendo') ? 'lendo' : livros.some(b => b.lista === 'terminei') ? 'terminei' : 'quero'; fecha(); tudo(); ir('estante'); Guarda.poe('semCapa', null); capasDepois = 0; buscaCapas(); avisa(n === 1 ? '1 livro entrou na sua estante' : `${n.toLocaleString('pt-BR')} livros entraram na sua estante`);
     });
   },
   // grupo
@@ -831,7 +834,10 @@ const acoes = {
     catch(e){ if (e.name !== 'AbortError') avisa('Segure o link para copiar'); }
   },
   trocarConvite(){ abre('confirma',{t:'Trocar o link', texto:'O link antigo para de funcionar na hora. Quem já está no grupo continua nele.', botao:'Trocar', faz:() => pede('trocar_convite',{p_grupo:S.grupo.id},() => { ui.pilha.pop(); avisa('Link trocado'); })}); },
-  pessoa(v){ ui.pilha = ui.pilha.filter(f => f.tipo === 'resultado'); abre('pessoa',{id:v}); },
+  pessoa(v){
+    ui.pilha = ui.pilha.filter(f => f.tipo === 'resultado'); abre('pessoa',{id:v}); if (v === EU || !pessoa(v).livro || esconde(v)) return;
+    const f = folhaAtual(); Dados.lendoDe(v).then(l => { l = l?.filter(x => S?.livros[x.livro]); if (l?.length > 1 && ui.pilha.includes(f)){ f.lendo = l; if (folhaAtual() === f) pintaFolha(); } });
+  },
   anular: v => abre('anular',{id:v}),
   confirmaAnular(){ const f = folhaAtual(); return pede('anular_leitura',{p_leitura:f.id, p_grupo:S.grupo.id, p_motivo:f.motivo||''},() => { ui.pilha = ui.pilha.filter(x => x !== f); avisa('Leitura anulada', () => acoes.restaurar(f.id)); }); },
   restaurar: v => pede('restaurar_leitura',{p_leitura:v, p_grupo:S.grupo.id},() => avisa('Leitura restaurada')),

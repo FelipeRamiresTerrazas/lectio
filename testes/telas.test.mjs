@@ -2,6 +2,7 @@
 // e o Postgres com as regras. O jsdom não desenha nada, então isto não confere a aparência.
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {JSDOM, VirtualConsole} from 'jsdom';
 import {novoBanco, sp} from './banco.mjs';
 import {sobe, sessaoDe} from '../ferramentas/servidor-local.mjs';
@@ -162,9 +163,9 @@ test('livro já começado: número grande na primeira vez pergunta antes, e só 
 test('confetes: só na hora em que a meta é cumprida, uma vez por dia; a tela Hoje mostra quem já leu', async () => {
   await db.relogio(sp(HOJE)); const x = await db.pessoa('Aya'), g = await db.grupo(x), gente = []; for (const n of ['Beto', 'Caco', 'Dudu', 'Enzo', 'Fá', 'Gil']){ const p = await db.pessoa(n); gente.push(p); await db.rpc(p, 'entrar_no_grupo', {p_codigo: g.codigo}); }
   const l = await db.livro(x, 'Til', 300), a = await aparelho(x); await a.le('Ninguém leu ainda hoje'); a.w.eval('soltos = []; Confetes.solta = c => soltos.push(c)'); const soltos = () => a.w.eval('soltos.length');
-  a.escreve('#regAte', '4'); await a.toca('registrar'); await a.le('Faltam 6 páginas hoje'); await a.le('Você já leu.'); assert.equal(soltos(), 0); await a.toca('lerMaisUm'); await a.toca('registrar'); await a.le('Meta de hoje cumprida'); assert.equal(soltos(), 1); assert.ok(a.w.eval('soltos[0].includes("#6b1238")'));
+  a.escreve('#regAte', '4'); await a.toca('registrar'); await a.le('Faltam 6 páginas hoje'); await espera(() => a.texto('.quemleu button>span:last-child') === 'Você', 'eu em quem já leu'); assert.equal(soltos(), 0); await a.toca('lerMaisUm'); await a.toca('registrar'); await a.le('Meta de hoje cumprida'); assert.equal(soltos(), 1); assert.ok(a.w.eval('soltos[0].includes("#6b1238")'));
   await a.toca('corrigir'); await a.toca('registrar'); await a.le('Meta de hoje cumprida'); await a.toca('lerMaisUm'); await a.toca('registrar'); await a.le('Meta de hoje cumprida'); assert.equal(soltos(), 1, 'uma vez por dia'); assert.ok(l);
-  const ler = async p => db.le(p, await db.livro(p, 'L', 100), 3), ve = async t => { a.w.dispatchEvent(new a.w.Event('online')); await a.le(t); }; await ler(gente[0]); await ve('Você e Beto já leram.'); for (const p of gente.slice(1, 5)) await ler(p); await ve('Você, Beto, Caco e mais 3 já leram.'); assert.equal(a.d.querySelectorAll('.quemleu .avatar').length, 6); await ler(gente[5]); await ve('Todo o grupo já leu hoje.');
+  const ler = async p => db.le(p, await db.livro(p, 'L', 100), 3), ve = async t => { a.w.dispatchEvent(new a.w.Event('online')); await a.le(t); }; const nomesQ = () => [...a.d.querySelectorAll('.quemleu button>span:last-child')].map(e => e.textContent); await ler(gente[0]); await ve('Beto'); await espera(() => nomesQ().join() === 'Você,Beto'); for (const p of gente.slice(1, 5)) await ler(p); a.w.dispatchEvent(new a.w.Event('online')); await espera(() => nomesQ().length === 6); assert.equal(a.d.querySelectorAll('.quemleu button').length, 6); await ler(gente[5]); await ve('Todo o grupo já leu hoje.');
   // Grupo com sete: os cinco primeiros e quem abriu; o resto num toque
   const c = await aparelho(gente[5], {caminho: '/#grupo'}); await c.le('Ver os 7'); const nomes = () => [...c.d.querySelectorAll('.lugar')].map(e => e.dataset.v); assert.equal(nomes().length, 6); assert.equal(nomes().at(-1), gente[5]); await c.toca('verRanking'); assert.equal(nomes().length, 7); assert.equal(c.el('verRanking'), undefined); assert.deepEqual([...a.erros, ...c.erros], []);
 });
@@ -509,6 +510,38 @@ test('capas do Goodreads: chegam sozinhas, também para quem já trouxe, sem mex
   srv.capas = {'Livro 0': C(10), 'Livro 5': C(15)}; const a = await aparelho(x, {memoria: a0.memoria()}); await espera(() => a.d.querySelector(`.cartao .capa img[src="${C(10)}"]`), 'capa no cartão de hoje'); await espera(() => a.memoria()['lectio:semCapa'] === '4', 'marcou os que ficaram');
   assert.equal(srv.pedidosCapa, 3); await a.toca('ir', 'estante'); await a.toca('lista', 'terminei'); assert.equal(a.d.querySelectorAll(`#resultados img[src="${C(15)}"]`).length, 1); assert.equal(a.d.querySelectorAll('#resultados .capa img').length, 1); const m = a.memoria(); assert.deepEqual(a.erros, []); a.fecha();
   const b = await aparelho(x, {memoria: m}); await b.le('Livro 0'); await new Promise(r => setTimeout(r, 80)); assert.equal(srv.pedidosCapa, 3, 'nada a procurar, nenhum pedido'); srv.capas = null;
+});
+
+test('quem já leu hoje: tocar na pessoa mostra o que ela leu e tudo o que está lendo, e só a lista "Lendo"', async () => {
+  await db.relogio(sp(HOJE, '10:00')); const x = await db.pessoa('Ugo'), y = await db.pessoa('Vera'), g = await db.grupo(x); await db.rpc(y, 'entrar_no_grupo', {p_codigo: g.codigo});
+  const l1 = await db.livro(y, 'Iracema', 100), l2 = await db.livro(y, 'O cortiço', 300); await db.livro(y, 'Segredo da fila', 90, 'quero'); await db.le(y, l2, 40); await db.relogio(sp(HOJE, '11:00')); await db.le(y, l1, 12);
+  const a = await aparelho(x); await espera(() => a.el('pessoa', y), 'Vera em quem já leu'); assert.match(a.el('pessoa', y).getAttribute('aria-label'), /^Vera: ver o que leu/); await a.toca('pessoa', y); assert.equal(a.texto('#fTitulo'), 'Vera'); await a.le('12 páginas de Iracema, até a 12', '#folha'); await a.le('40 páginas de O cortiço', '#folha');
+  await a.le('página 40 de 300', '#folha'); assert.deepEqual([...a.d.querySelectorAll('#folha .livro h3')].map(e => e.textContent), ['Iracema', 'O cortiço']); assert.ok(!a.texto('#folha').includes('Segredo')); await a.toca('fechar');
+  const b = await aparelho(y); await b.toca('pessoa', y); await b.le('Leu hoje', '#folha'); await b.le('página 40 de 300', '#folha'); assert.deepEqual([...a.erros, ...b.erros], []);
+});
+
+/* ---------- teclado do celular ---------- */
+// Um celular de mentira: no Android a página encolhe junto (tudo muda), no iPhone só encolhe o que se vê. O jsdom não desenha: as posições são inventadas.
+const comTeclado = iphone => { const t = {}; t.prepara = w => { const v = t.v = Object.assign(new w.EventTarget(), {width: 390, height: 800, offsetTop: 0, scale: 1}); Object.defineProperty(w, 'visualViewport', {value: v}); w.innerHeight = 800; w.scrollBy = (x, y) => { t.rolou = y; };
+  t.abre = (n = 350, desce = 0) => { v.height = 800 - n; v.offsetTop = desce; if (!iphone) w.innerHeight = 800 - n; v.dispatchEvent(new w.Event('resize')); }; t.var = n => w.document.documentElement.style.getPropertyValue(n); t.tem = c => w.document.body.classList.contains(c); t.poe = (sel, top, bottom) => { w.document.querySelector(sel).getBoundingClientRect = () => ({top, bottom}); }; }; return t; };
+test('teclado: painel, barra e botões sobem com ele, no Android e no iPhone, e tudo volta quando fecha', async () => {
+  await db.relogio(sp(HOJE)); const x = await db.pessoa('Tina'); await db.grupo(x); await db.livro(x, 'Til', 100);
+  for (const iphone of [false, true]){
+    const t = comTeclado(iphone), a = await aparelho(x, {prepara: t.prepara}); await a.le('Til', '.cartao'); assert.equal(t.tem('digitando'), false);
+    // Hoje: o campo da página e o botão Registrar ficam os dois à vista
+    t.poe('label[for=regAte]', 470, 495); t.poe('#regAte', 500, 552); t.poe('#regBotoes .bt', 600, 656); a.d.querySelector('#regAte').focus(); assert.equal(t.tem('digitando'), false, 'só o foco não é teclado'); t.abre(); assert.ok(t.tem('digitando')); assert.equal(t.var('--alto'), '450px'); assert.equal(t.var('--teclado'), iphone ? '350px' : '0px');
+    await espera(() => t.rolou, 'rolou'); assert.equal(t.rolou, 656 - 438); t.rolou = 0; a.d.querySelector('#regAte').blur(); assert.ok(t.tem('digitando'), 'nada pula enquanto o dedo ainda está no botão'); t.abre(0); assert.equal(t.tem('digitando'), false); assert.equal(t.var('--teclado'), '');
+    // Painel da busca: a caixa rola dentro do painel, não a página
+    await a.toca('escolher'); assert.equal(a.d.activeElement.id, 'buscaLer'); t.abre(300, iphone ? 40 : 0); assert.equal(t.var('--teclado'), iphone ? '260px' : '0px'); const c = a.d.querySelector('.fcorpo'); c.getBoundingClientRect = () => ({top: 100, bottom: 400}); c.scrollTop = 200; t.poe('#buscaLer', 60, 108); t.poe('#folha', 0, 500); a.d.querySelector('#buscaLer').dispatchEvent(new a.w.Event('focusin', {bubbles: true}));
+    await espera(() => c.scrollTop !== 200, 'painel rolou'); assert.equal(c.scrollTop, 200 + 60 - 112); assert.equal(t.rolou, 0); t.abre(620); assert.ok(t.tem('apertado')); t.v.scale = 2; t.v.dispatchEvent(new a.w.Event('scroll')); assert.equal(t.var('--alto'), '', 'ampliar com os dedos não mexe nos tamanhos'); t.v.scale = 1; t.abre(0); assert.equal(t.tem('apertado'), false);
+    await a.toca('fechar'); assert.deepEqual(a.erros, []); a.fecha();
+  }
+  // Tela dividida: encolheu e não volta. Não pode esconder a barra para sempre.
+  const t = comTeclado(false), a = await aparelho(x, {prepara: t.prepara}); await a.le('Til', '.cartao'); a.d.querySelector('#regAte').focus(); t.abre(); assert.ok(t.tem('digitando')); a.d.querySelector('#regAte').blur(); await espera(() => !t.tem('digitando'), 'barra de volta');
+});
+test('teclado: todo campo de digitar está num lugar que sobe com ele', () => {
+  const app = readFileSync(new URL('../web/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../web/estilo.css', import.meta.url), 'utf8'), html = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+  assert.match(html, /interactive-widget=resizes-content/); assert.ok(!/position:fixed/.test(css.replace(/#(nav|aviso)\{position:fixed/g, '')), 'outra coisa presa na tela precisa saber do teclado'); assert.ok(app.includes('id="folha"') === false);
 });
 
 /* ---------- versão nova com o app aberto ---------- */

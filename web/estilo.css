@@ -145,7 +145,7 @@ button.preso:not(.item) .cadeado{position:absolute;top:2px;right:2px}.tintas .pr
 
 /* três botões lado a lado, com o ícone em cima do nome para caber no celular estreito */
 .tripla{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;position:relative}.tripla .bt{flex-direction:column;gap:2px;padding:8px 2px;font-size:13px;min-height:60px}@media(max-width:345px){.tripla .bt{font-size:12px}}.tripla #foto:focus-visible{outline:0}.tripla label:has(+ #foto:focus-visible){outline:3px solid var(--vinho);outline-offset:2px}
-.quemleu{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.quemleu{list-style:none;margin:0 -6px;padding:0;display:flex;flex-wrap:wrap}.quemleu li{flex:0 0 25%;max-width:96px}.quemleu button{display:block;width:100%;min-height:76px;padding:6px 4px;border-radius:10px;font-size:14px;text-align:center}.quemleu .avatar{width:44px;height:44px;margin:0 auto 5px}.quemleu button>span:last-child{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 #folha a{color:var(--vinho)}
 
@@ -252,3 +252,14 @@ body.ocupado .entrada :is(.cheio,.google){opacity:.6}
 @media(prefers-reduced-motion:no-preference){.pula{animation:pula .45s cubic-bezier(.2,1.6,.5,1)}@keyframes pula{from{transform:scale(.3)}}}
 .redondo .ponto{position:absolute;inset:7px 7px auto auto;width:11px;height:11px;border-radius:50%;background:var(--marca);box-shadow:0 0 0 2px var(--campo)}.redondo:has(.ponto){position:relative}
 .denuncia{display:grid;gap:10px}.denuncia img{max-width:160px;border-radius:8px;display:block}.denuncia .chips .bt{flex:1 1 120px}
+
+/* ---------- teclado aberto (web/teclado.js) ---------- */
+body.digitando dialog{max-height:calc(var(--alto,100dvh) - 8px);margin-bottom:var(--teclado,0px)}
+body.digitando dialog:has(input[type=search]){height:calc(var(--alto,100dvh) - 8px)} /* a caixa de busca não sobe e desce a cada resultado */
+body.digitando .fpe{padding-block:8px}body.digitando .fcab{padding-top:4px}
+body.digitando .fcorpo{flex:1 1 auto;padding-bottom:16px}body.digitando .fcorpo textarea{max-height:calc(var(--alto,100dvh)*.35)}
+body.apertado dialog{display:block;overflow-y:auto}body.apertado .fcorpo{overflow:visible}
+body.digitando:not(.fora) #tela,body.digitando .entrada{padding-bottom:calc(16px + var(--teclado,0px))}
+body.digitando #aviso{inset-block-end:calc(16px + var(--teclado,0px))}body.digitando dialog #aviso{inset-block-end:auto}
+@media(max-width:899.98px){body.digitando #nav{display:none}} /* a barra de baixo volta quando o teclado fecha */
+@media(min-width:640px){body.digitando dialog{margin-block:auto calc(var(--teclado,0px) + 4px)}}

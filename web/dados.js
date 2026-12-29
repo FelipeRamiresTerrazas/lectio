@@ -194,6 +194,11 @@ const Dados = (() => {
       const {data, error} = await sb.functions.invoke('buscar-livros', {body: {q}});
       return error ? {livros: [], falta: navigator.onLine === false ? 'rede' : 'catalogo'} : data;
     },
+    // Tudo o que um colega está lendo. O banco só deixa ver a lista "Lendo"; sem resposta, a tela fica com o livro da vez.
+    async lendoDe(pessoa){
+      const {data} = await sb.from('estante').select('livro,pag:pagina_atual,total:paginas').eq('pessoa', pessoa).eq('lista', 'lendo').order('atualizado_em', {ascending: false}).limit(50).retry(false).then(r => r, () => ({}));
+      return data || null;
+    },
     async capas(){ const {data, error} = await sb.functions.invoke('buscar-livros', {body: {capas: true}}).catch(e => ({error: e})); return error || !data?.capas ? null : data; },
     async apagaFoto(c){ await sb.storage.from('fotos').remove([c]).catch(() => {}); },
     // Grupo e pontos de um troféu meu, só na hora de criar o post dele. Sem resposta, o post sai sem eles.
