@@ -116,10 +116,18 @@ const Dados = (() => {
       Guarda.poe('chave', data.chave); return data.chave;
     },
     manda(i){ return rpc('ligar_avisos', {p_endereco: i.endpoint, p_chave: b64(i.getKey('p256dh')), p_segredo: b64(i.getKey('auth'))}); },
+    // Ligadas por padrão. Quem desliga em Ajustes fica desligado neste aparelho até religar, também depois de sair e entrar.
+    desligou(){ return (Guarda.le('avisosDesligou') || []).includes(sessao?.user.id); },
+    marca(desligou){ const eu = sessao.user.id, l = (Guarda.le('avisosDesligou') || []).filter(x => x !== eu); Guarda.poe('avisosDesligou', desligou ? [...l, eu] : l); if (desligou) Guarda.poe('avisos', null); },
     // Só depois de um toque: a permissão vem antes de qualquer pedido à rede, senão o iPhone recusa.
     async liga(){
       const p = await Notification.requestPermission(); if (p !== 'granted') return false;
-      await this.inscreve(); Guarda.poe('avisos', sessao.user.id); return this.ligados = true;
+      this.marca(false); await this.inscreve(); return true;
+    },
+    // No toque de registrar uma leitura, o celular pergunta uma vez se pode. Nada espera a resposta. Se a pessoa não quiser, não se insiste.
+    async pede(){
+      if (this.situacao() !== 'desligados' || Notification.permission !== 'default' || this.desligou() || Guarda.le('avisosPediu')) return;
+      Guarda.poe('avisosPediu', true); if (await Notification.requestPermission() === 'granted' && !this.desligou()) await this.inscreve();
     },
     async inscreve(){
       const k = await this.chave(); if (!k) throw Object.assign(new Error(diz`Não deu para ligar agora. Confira a internet e tente de novo.`), {tipo: 'rede'});
@@ -129,20 +137,21 @@ const Dados = (() => {
       try{ i ??= await r.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))}); }
       catch(e){ console.error(e); throw Object.assign(new Error(diz`Este navegador não conseguiu ligar as notificações. Tente pelo Chrome ou pelo app instalado.`), {tipo: 'regra'}); }
       try{ await this.manda(i); }catch(e){ await i.unsubscribe().catch(() => {}); throw e; }
+      Guarda.poe('avisos', sessao.user.id); this.ligados = true;
     },
-    // Ao sair da conta, o aparelho lembra que era desta pessoa: se ela voltar, religa sozinho. Quem desliga em Ajustes fica desligado.
+    // Em Ajustes, é escolha da pessoa e fica guardada; ao sair da conta, é só este aparelho que deixa de receber.
     async desliga(saindo){
-      const i = await this.inscricao().catch(() => null); this.ligados = false; if (!saindo) Guarda.poe('avisos', null);
+      const i = await this.inscricao().catch(() => null); this.ligados = false; if (!saindo) this.marca(true);
       if (!i) return;
       await i.unsubscribe().catch(() => {}); // daqui em diante nada mais chega, mesmo que o servidor não saiba ainda
       await rpc('desligar_avisos', {p_endereco: i.endpoint}).catch(() => {});
     },
-    // Ao abrir: confirma no servidor o que está ligado, religa o que se perdeu sem a pessoa desligar, ou desfaz o que ficou de outra conta.
+    // Ao abrir: com a permissão já dada, liga sozinho para quem está com a conta aberta, e o celular não pergunta nada. O que era de outra conta se desfaz.
     async acerta(){
-      this.ligados = false; const i = await this.inscricao().catch(() => null), meu = Guarda.le('avisos') === sessao?.user.id;
-      if (!meu){ Guarda.poe('avisos', null); return void await i?.unsubscribe().catch(() => {}); }
-      if (window.Notification?.permission !== 'granted') return void await i?.unsubscribe().catch(() => {});
-      if (!i) return void await this.inscreve().then(() => { this.ligados = true; }).catch(() => {}); // a permissão já existe: o celular não pergunta nada
+      this.ligados = false; let i = await this.inscricao().catch(() => null);
+      if (Guarda.le('avisos') !== sessao?.user.id){ Guarda.poe('avisos', null); await i?.unsubscribe().catch(() => {}); i = null; }
+      if (window.Notification?.permission !== 'granted' || this.desligou()) return void await i?.unsubscribe().catch(() => {});
+      if (!i) return void await this.inscreve().catch(() => {});
       this.ligados = true; await this.manda(i).catch(() => {});
     },
   };
@@ -184,7 +193,7 @@ const Dados = (() => {
     async excluiConta(){
       const {data, error} = await sb.functions.invoke('excluir-conta', {body: {confirmo: 'EXCLUIR'}}).catch(e => ({error: e}));
       if (error || !data?.ok) throw Object.assign(new Error(diz`Não deu para excluir agora. Sua conta continua aqui. Tente de novo daqui a pouco.`), {tipo: 'regra'});
-      gravaFila([]); await (await Avisos.inscricao().catch(() => null))?.unsubscribe().catch(() => {}); Avisos.ligados = false;
+      gravaFila([]); Avisos.marca(false); await (await Avisos.inscricao().catch(() => null))?.unsubscribe().catch(() => {}); Avisos.ligados = false;
       await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite', 'conviteOk', 'conta', 'avisos', 'visto', 'acesso', 'semCapa', 'partida']) Guarda.poe(k, null); sessao = null;
     },
     avisaDenuncia(){ if (window.LECTIO.notificacoes) sb.functions.invoke('avisar', {body: {denuncia: true}}).catch(() => {}); },

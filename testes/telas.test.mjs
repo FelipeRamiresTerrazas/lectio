@@ -336,14 +336,32 @@ const comAvisos = (n, permissao = 'default', resposta = 'granted') => { const re
   return {reg, prepara: w => { w.PushManager = class {}; w.Notification = {permission: permissao, requestPermission: async () => w.Notification.permission = permissao = resposta}; Object.defineProperty(w.navigator, 'serviceWorker', {value: Object.assign(new w.EventTarget(), {getRegistration: async () => reg, register: async () => reg, ready: Promise.resolve(reg)})}); }}; };
 const donos = async n => (await db.sql('select pessoa from privado.aparelhos where endereco like $1', [`%/${n}-%`])).map(x => x.pessoa);
 
-test('notificações: ligam com um toque, desligam em Ajustes e somem ao sair da conta', async () => {
-  await db.relogio(new Date().toISOString()); const x = await db.pessoa('Pilar'), y = await db.pessoa('Quim'), g = await db.grupo(x); await db.rpc(y, 'entrar_no_grupo', {p_codigo: g.codigo}); await db.livro(y, 'Macunaíma', 200);
-  const cel = comAvisos('pilar'), a = await aparelho(x, {prepara: cel.prepara, memoria: {'lectio:instalarNao': 'true'}}); await a.le('Que livro'); assert.ok(!a.texto('#tela').includes('lembrete às 20h'), 'só depois da leitura do dia'); await db.livro(x, 'Pilares', 100); a.w.dispatchEvent(new a.w.Event('online')); await a.toca('partidaNao'); await a.toca('registrar'); await a.le('Saiba quando alguém do grupo ler'); await a.le('E receba um lembrete às 20h'); assert.equal(cel.reg.vezes, 0); assert.deepEqual(await donos('pilar'), []); // nada antes do toque
-  await a.toca('avisos'); await a.le('Notificações ligadas'); assert.deepEqual(await donos('pilar'), [x]); assert.ok(!a.texto('#tela').includes('Saiba quando'));
-  const b = await aparelho(y); await b.le('Macunaíma'); await b.toca('registrar'); await b.le('hoje');
-  const a2 = await aparelho(x, {prepara: cel.prepara, memoria: a.memoria()}); await a2.ajustes(); await espera(() => a2.el('avisos').getAttribute('aria-checked') === 'true', 'continuar ligado'); await a2.toca('avisos'); await espera(() => a2.el('avisos').getAttribute('aria-checked') === 'false'); assert.deepEqual(await donos('pilar'), []); assert.equal(cel.reg.sub, null);
-  await a2.toca('avisos'); assert.deepEqual(await donos('pilar'), [x]); await a2.toca('sair'); await a2.toca('confirmado'); await a2.le('Esqueci minha senha'); assert.deepEqual(await donos('pilar'), []); assert.equal(cel.reg.sub, null);
-  assert.deepEqual([...a.erros, ...b.erros, ...a2.erros], []);
+test('notificações: ligadas por padrão; registrar uma leitura pede a permissão uma vez, sem esperar por ela', async () => {
+  await db.relogio(new Date().toISOString()); const x = await db.pessoa('Pilar'), g = await db.grupo(x), marcado = (b, v) => espera(() => b.el('avisos')?.getAttribute('aria-checked') === v, `chave ${v}`), l = await db.livro(x, 'Pilares', 200);
+  let pediu = 0, noToque = true, responde; const cel = comAvisos('pilar'), prepara = w => { cel.prepara(w); w.Notification.requestPermission = () => { pediu++; noToque &&= w.document.documentElement.dataset.toque === '1'; return new Promise(r => { responde = v => { w.Notification.permission = v; r(v); }; }); }; };
+  // Quem tocou em "Agora não" no cartão antigo também é perguntado
+  const a = await aparelho(x, {prepara, memoria: {'lectio:instalarNao': 'true', 'lectio:avisosNao': 'true'}}); await a.le('Pilares'); assert.equal(pediu, 0); assert.deepEqual(await donos('pilar'), []);
+  const raiz = a.w.document.documentElement; a.w.addEventListener('click', () => { raiz.dataset.toque = '1'; }, true); a.w.addEventListener('click', () => { raiz.dataset.toque = '0'; });
+  await a.toca('registrar'); await a.le('Meta de hoje cumprida'); assert.equal(pediu, 1); assert.ok(noToque, 'dentro do toque, senão o iPhone recusa'); assert.deepEqual(await lidas(l), [10], 'a leitura não espera a resposta'); assert.ok(!a.texto('#tela').includes('Saiba quando')); assert.equal(cel.reg.vezes, 0);
+  responde('granted'); await espera(async () => (await donos('pilar')).length === 1, 'ligar'); assert.deepEqual(await donos('pilar'), [x]); await a.outra(); await a.toca('registrar'); await a.le('até a 20'); assert.equal(pediu, 1);
+  // Desligar em Ajustes e religar; sair da conta também desliga
+  const b = await aparelho(x, {prepara: w => { cel.prepara(w); w.Notification.permission = 'granted'; }, memoria: a.memoria()}); await b.ajustes(); await marcado(b, 'true'); await b.toca('avisos'); await marcado(b, 'false'); assert.deepEqual(await donos('pilar'), []); assert.equal(cel.reg.sub, null);
+  await b.toca('avisos'); await marcado(b, 'true'); assert.deepEqual(await donos('pilar'), [x]); await b.toca('sair'); await b.toca('confirmado'); await b.le('Esqueci minha senha'); assert.deepEqual(await donos('pilar'), []); assert.equal(cel.reg.sub, null); assert.deepEqual([...a.erros, ...b.erros], []);
+});
+
+test('notificações: quem nega, ou fecha o pedido, registra igual e não é perguntado de novo; sem suporte, nada muda', async () => {
+  await db.relogio(new Date().toISOString());
+  for (const [n, resposta] of [['nega', 'denied'], ['fecha', 'default']]){
+    const x = await db.pessoa('Nega ' + n); await db.grupo(x); await db.livro(x, 'Til', 300); let pediu = 0; const cel = comAvisos(n), prepara = w => { cel.prepara(w); w.Notification.requestPermission = async () => { pediu++; return w.Notification.permission = resposta; }; };
+    const a = await aparelho(x, {prepara}); await a.toca('registrar'); await a.le('Meta de hoje cumprida'); assert.equal(a.texto('#aviso'), ''); await a.outra(); await a.toca('registrar'); await a.le('até a 20'); assert.equal(pediu, 1); a.w.close();
+    const b = await aparelho(x, {prepara, memoria: a.memoria()}); await b.outra(); await b.toca('registrar'); await b.le('até a 30'); assert.equal(pediu, 1); assert.equal(cel.reg.vezes, 0); assert.deepEqual(await donos(n), []); assert.deepEqual([...a.erros, ...b.erros], []);
+  }
+  const y = await db.pessoa('Sem'); await db.grupo(y); await db.livro(y, 'Til', 300); const c = await aparelho(y); await c.toca('registrar'); await c.le('Meta de hoje cumprida'); assert.equal(c.texto('#aviso'), ''); assert.deepEqual(c.erros, []);
+});
+
+test('notificações: com a permissão já dada, ligam sozinhas ao abrir, sem pergunta', async () => {
+  await db.relogio(new Date().toISOString()); const x = await db.pessoa('Ivo'); await db.grupo(x); await db.livro(x, 'Til', 300); let pediu = 0; const cel = comAvisos('ivo', 'granted'), prepara = w => { cel.prepara(w); w.Notification.requestPermission = async () => { pediu++; return 'granted'; }; };
+  const a = await aparelho(x, {prepara}); await espera(async () => (await donos('ivo')).length === 1, 'ligar'); assert.deepEqual(await donos('ivo'), [x]); await a.toca('registrar'); await a.le('Meta de hoje cumprida'); assert.equal(pediu, 0); assert.equal(cel.reg.vezes, 1); assert.deepEqual(a.erros, []);
 });
 
 test('notificações: cada leitura salva pede o aviso ao grupo, sem travar nem reclamar se falhar', async () => {
@@ -364,9 +382,13 @@ test('notificações: voltam sozinhas para a mesma pessoa, sem pedir permissão;
   await c.toca('avisos'); assert.deepEqual(await donos('vera'), []); await c.toca('sair'); await c.toca('confirmado'); await c.le('Esqueci minha senha'); const vezes = cel.reg.vezes, d = await aparelho(x, {prepara, memoria: c.memoria()}); await d.ajustes(); await new Promise(r => setTimeout(r, 150)); assert.equal(d.el('avisos').getAttribute('aria-checked'), 'false'); assert.equal(cel.reg.vezes, vezes); assert.equal(pediu, 0); assert.deepEqual([...a.erros, ...b.erros, ...c.erros, ...d.erros], []);
 });
 
-test('notificações: outra conta no mesmo aparelho não herda; negadas e sem suporte dizem o que fazer', async () => {
-  const x = await db.pessoa('Raul'), y = await db.pessoa('Sofia'); await db.grupo(x); await db.grupo(y); await db.livro(x, 'Raízes', 100); const cel = comAvisos('raul'), a = await aparelho(x, {prepara: cel.prepara, memoria: {'lectio:instalarNao': 'true'}}); await a.toca('registrar'); await a.toca('avisos'); assert.deepEqual(await donos('raul'), [x]);
-  const m = a.memoria(); delete m['lectio:sessao']; const b = await aparelho(y, {prepara: cel.prepara, memoria: m}); await espera(() => cel.reg.sub === null, 'desfazer'); await b.ajustes(); assert.equal(b.el('avisos').getAttribute('aria-checked'), 'false');
+test('notificações: no mesmo aparelho, só a conta aberta recebe, e a escolha de cada uma fica; negadas e sem suporte dizem o que fazer', async () => {
+  const x = await db.pessoa('Raul'), y = await db.pessoa('Sofia'); await db.grupo(x); await db.grupo(y); await db.livro(x, 'Raízes', 100); const cel = comAvisos('raul'), chave = (b, v) => espera(() => b.el('avisos')?.getAttribute('aria-checked') === v, `chave ${v}`), semSessao = b => { const m = b.memoria(); delete m['lectio:sessao']; return m; };
+  const endereco = async p => (await db.sql('select endereco from privado.aparelhos where pessoa = $1', [p])).map(l => l.endereco), a = await aparelho(x, {prepara: cel.prepara}); await a.ajustes(); await a.toca('avisos'); await chave(a, 'true'); const antigo = cel.reg.sub.endpoint; assert.deepEqual(await endereco(x), [antigo]);
+  // Outra conta: a inscrição antiga morre e nasce outra, dela
+  const b = await aparelho(y, {prepara: cel.prepara, memoria: semSessao(a)}); await b.ajustes(); await chave(b, 'true'); assert.notEqual(cel.reg.sub.endpoint, antigo); assert.deepEqual(await endereco(y), [cel.reg.sub.endpoint]); await b.toca('avisos'); await chave(b, 'false'); assert.deepEqual(await endereco(y), []);
+  // Sofia desligou; Raul, não
+  const a2 = await aparelho(x, {prepara: cel.prepara, memoria: semSessao(b)}); await a2.ajustes(); await chave(a2, 'true'); const b2 = await aparelho(y, {prepara: cel.prepara, memoria: semSessao(a2)}); await b2.ajustes(); await espera(() => cel.reg.sub === null, 'desfazer a do outro'); assert.equal(b2.el('avisos').getAttribute('aria-checked'), 'false'); assert.deepEqual(await endereco(y), []);
   const neg = comAvisos('neg', 'default', 'denied'), c = await aparelho(x, {prepara: neg.prepara}); await c.ajustes(); await c.toca('avisos'); await c.le('ficaram bloqueadas'); await c.le('Estão bloqueadas para o Paginatim'); assert.ok(c.el('avisos').disabled); assert.equal(neg.reg.vezes, 0);
   const d = await aparelho(x); await d.ajustes(); await d.le('Este navegador não recebe notificações'); assert.deepEqual([...a.erros, ...b.erros, ...c.erros, ...d.erros], []);
 });
