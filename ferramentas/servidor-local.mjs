@@ -99,7 +99,7 @@ export async function sobe(db, porta = 0){
       if (parte === 'functions' && resto === 'avisar'){
         const b = JSON.parse(corpo); if (b.denuncia){ const [{v}] = await db.como(eu, 'select public.preparar_aviso_denuncia($1) v', [eu], 'service_role'); if (v) est.avisos.push(v); return manda(202, {espera: 0}); }
         if (b.acao === 'chave') return manda(200, {chave: 'B' + 'k'.repeat(86)});
-        return manda(202, {espera: 30});
+        if (est.avisarFalha) return manda(500, {erro: 'tente'}); (est.leituras ??= []).push(b.leitura); return manda(202, {espera: 30}); // a espera e o envio são da função; aqui só fica anotado o pedido
       }
       if (parte === 'functions' && resto === 'excluir-conta'){
         if (JSON.parse(corpo).confirmo !== 'EXCLUIR') return manda(400, {erro: 'confirmar'}); if (est.exclusaoFalha) return manda(500, {erro: 'tente'});

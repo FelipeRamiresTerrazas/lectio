@@ -336,14 +336,32 @@ const comAvisos = (n, permissao = 'default', resposta = 'granted') => { const re
   return {reg, prepara: w => { w.PushManager = class {}; w.Notification = {permission: permissao, requestPermission: async () => w.Notification.permission = permissao = resposta}; Object.defineProperty(w.navigator, 'serviceWorker', {value: Object.assign(new w.EventTarget(), {getRegistration: async () => reg, register: async () => reg, ready: Promise.resolve(reg)})}); }}; };
 const donos = async n => (await db.sql('select pessoa from privado.aparelhos where endereco like $1', [`%/${n}-%`])).map(x => x.pessoa);
 
-test('lembrete das 20h: liga com um toque, desliga e some ao sair da conta', async () => {
+test('notificações: ligam com um toque, desligam em Ajustes e somem ao sair da conta', async () => {
   await db.relogio(new Date().toISOString()); const x = await db.pessoa('Pilar'), y = await db.pessoa('Quim'), g = await db.grupo(x); await db.rpc(y, 'entrar_no_grupo', {p_codigo: g.codigo}); await db.livro(y, 'Macunaíma', 200);
-  const cel = comAvisos('pilar'), a = await aparelho(x, {prepara: cel.prepara, memoria: {'lectio:instalarNao': 'true'}}); await a.le('Que livro'); assert.ok(!a.texto('#tela').includes('lembrete às 20h'), 'só depois da leitura do dia'); await db.livro(x, 'Pilares', 100); a.w.dispatchEvent(new a.w.Event('online')); await a.toca('partidaNao'); await a.toca('registrar'); await a.le('Um lembrete às 20h'); assert.equal(cel.reg.vezes, 0); assert.deepEqual(await donos('pilar'), []); // nada antes do toque
-  await a.toca('avisos'); await a.le('Notificações ligadas'); assert.deepEqual(await donos('pilar'), [x]); assert.ok(!a.texto('#tela').includes('Um lembrete às 20h'));
+  const cel = comAvisos('pilar'), a = await aparelho(x, {prepara: cel.prepara, memoria: {'lectio:instalarNao': 'true'}}); await a.le('Que livro'); assert.ok(!a.texto('#tela').includes('lembrete às 20h'), 'só depois da leitura do dia'); await db.livro(x, 'Pilares', 100); a.w.dispatchEvent(new a.w.Event('online')); await a.toca('partidaNao'); await a.toca('registrar'); await a.le('Saiba quando alguém do grupo ler'); await a.le('E receba um lembrete às 20h'); assert.equal(cel.reg.vezes, 0); assert.deepEqual(await donos('pilar'), []); // nada antes do toque
+  await a.toca('avisos'); await a.le('Notificações ligadas'); assert.deepEqual(await donos('pilar'), [x]); assert.ok(!a.texto('#tela').includes('Saiba quando'));
   const b = await aparelho(y); await b.le('Macunaíma'); await b.toca('registrar'); await b.le('hoje');
   const a2 = await aparelho(x, {prepara: cel.prepara, memoria: a.memoria()}); await a2.ajustes(); await espera(() => a2.el('avisos').getAttribute('aria-checked') === 'true', 'continuar ligado'); await a2.toca('avisos'); await espera(() => a2.el('avisos').getAttribute('aria-checked') === 'false'); assert.deepEqual(await donos('pilar'), []); assert.equal(cel.reg.sub, null);
   await a2.toca('avisos'); assert.deepEqual(await donos('pilar'), [x]); await a2.toca('sair'); await a2.toca('confirmado'); await a2.le('Esqueci minha senha'); assert.deepEqual(await donos('pilar'), []); assert.equal(cel.reg.sub, null);
   assert.deepEqual([...a.erros, ...b.erros, ...a2.erros], []);
+});
+
+test('notificações: cada leitura salva pede o aviso ao grupo, sem travar nem reclamar se falhar', async () => {
+  await db.relogio(sp(HOJE, '09:00')); const x = await db.pessoa('Rosa'); await db.grupo(x); await db.livro(x, 'Til', 300); srv.leituras = []; const a = await aparelho(x), minhas = async () => (await db.sql('select id from public.leituras where pessoa = $1 order by ate', [x])).map(l => l.id); await a.toca('registrar'); await a.le('Meta de hoje cumprida'); await espera(() => srv.leituras.length === 1, 'pedir o aviso'); assert.deepEqual(srv.leituras, await minhas());
+  try{ srv.avisarFalha = true; await a.outra(); await a.toca('registrar'); await a.le('até a 20'); assert.equal(a.texto('#aviso'), ''); assert.equal((await minhas()).length, 2); }finally{ srv.avisarFalha = false; }
+  // Recusada pelo banco: não há o que avisar
+  await a.outra(); await db.sql('update public.estante set pagina_atual = 200 where pessoa = $1', [x]); await a.toca('registrar'); await a.le('Você já estava na página 200', '#aviso'); assert.equal(srv.leituras.length, 1); assert.deepEqual(a.erros, []);
+});
+
+test('notificações: voltam sozinhas para a mesma pessoa, sem pedir permissão; quem desligou em Ajustes fica desligado', async () => {
+  await db.relogio(new Date().toISOString()); const x = await db.pessoa('Vera'); await db.grupo(x); await db.livro(x, 'Til', 300); const cel = comAvisos('vera'), ligado = b => espera(() => b.el('avisos')?.getAttribute('aria-checked') === 'true', 'religar'), a = await aparelho(x, {prepara: cel.prepara}); await a.ajustes(); await a.toca('avisos'); assert.deepEqual(await donos('vera'), [x]);
+  let pediu = 0; const prepara = w => { cel.prepara(w); w.Notification.requestPermission = async () => { pediu++; return 'granted'; }; };
+  // Saiu e entrou de novo com a mesma conta
+  await a.toca('sair'); await a.toca('confirmado'); await a.le('Esqueci minha senha'); assert.deepEqual(await donos('vera'), []); const b = await aparelho(x, {prepara, memoria: a.memoria()}); await b.ajustes(); await ligado(b); assert.deepEqual(await donos('vera'), [x]); b.w.close();
+  // O navegador perdeu a inscrição
+  cel.reg.sub = null; await db.sql('delete from privado.aparelhos where pessoa = $1', [x]); const c = await aparelho(x, {prepara, memoria: b.memoria()}); await c.ajustes(); await ligado(c); assert.deepEqual(await donos('vera'), [x]);
+  // Desligou de propósito, saiu e voltou
+  await c.toca('avisos'); assert.deepEqual(await donos('vera'), []); await c.toca('sair'); await c.toca('confirmado'); await c.le('Esqueci minha senha'); const vezes = cel.reg.vezes, d = await aparelho(x, {prepara, memoria: c.memoria()}); await d.ajustes(); await new Promise(r => setTimeout(r, 150)); assert.equal(d.el('avisos').getAttribute('aria-checked'), 'false'); assert.equal(cel.reg.vezes, vezes); assert.equal(pediu, 0); assert.deepEqual([...a.erros, ...b.erros, ...c.erros, ...d.erros], []);
 });
 
 test('notificações: outra conta no mesmo aparelho não herda; negadas e sem suporte dizem o que fazer', async () => {

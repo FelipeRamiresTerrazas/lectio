@@ -151,11 +151,11 @@ function passosInstalar(){
 }
 function cartaoAvisos(){
   if (!S.grupo || Guarda.le('avisosNao') || Avisos.situacao(iphone, instalado()) !== 'desligados') return '';
-  return `<section class="bloco"><h2>${diz`Um lembrete às 20h`}</h2><p>${diz`Uma notificação por dia, só se você ainda não leu.`}</p>${bt('avisos',diz`Ligar lembrete`,'vinho largo')}${bt('avisosNao',diz`Agora não`,'texto largo')}</section>`;
+  return `<section class="bloco"><h2>${diz`Saiba quando alguém do grupo ler`}</h2><p>${diz`E receba um lembrete às 20h, só se você ainda não leu no dia.`}</p>${bt('avisos',diz`Ligar notificações`,'vinho largo')}${bt('avisosNao',diz`Agora não`,'texto largo')}</section>`;
 }
 function aparelho(){
   const s = Avisos.situacao(iphone, instalado()), liga = ['ligados','desligados'].includes(s);
-  const nota = {ligados:diz`Um lembrete às 20h, só se você ainda não leu no dia.`, desligados:diz`Um lembrete às 20h, só se você ainda não leu no dia.`, bloqueados:diz`Estão bloqueadas para o ${NOME} neste aparelho. Para receber, libere nas ${iphone ? diz`Notificações dos Ajustes do iPhone` : diz`configurações do site, no navegador, ou nas notificações do app, nos ajustes do celular`}.`, instalar:diz`No iPhone, elas só chegam com o ${NOME} na tela do celular.`, nao:diz`Este navegador não recebe notificações.`}[s];
+  const nota = {ligados:diz`Quando alguém do grupo ler, e às 20h, se você ainda não leu no dia.`, desligados:diz`Quando alguém do grupo ler, e às 20h, se você ainda não leu no dia.`, bloqueados:diz`Estão bloqueadas para o ${NOME} neste aparelho. Para receber, libere nas ${iphone ? diz`Notificações dos Ajustes do iPhone` : diz`configurações do site, no navegador, ou nas notificações do app, nos ajustes do celular`}.`, instalar:diz`No iPhone, elas só chegam com o ${NOME} na tela do celular.`, nao:diz`Este navegador não recebe notificações.`}[s];
   if (s === 'embreve') return botaoInstalar('fino largo');
   return `<button class="chave" role="switch" aria-checked="${s === 'ligados'}" data-a="avisos" ${liga ? '' : 'disabled'}><span><b>${diz`Notificações`}</b><br><small>${nota}</small></span></button>${botaoInstalar('fino largo')}`;
 }

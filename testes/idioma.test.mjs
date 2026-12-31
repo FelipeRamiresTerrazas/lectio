@@ -28,7 +28,9 @@ test('nenhum português fica no código sem a marca', () => {
 test('toda recusa e toda notificação do banco tem inglês', async () => {
   const fs = await db.sql(`select p.proname, p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'privado')`), textos = new Set();
   const junta = s => [...s.matchAll(/'((?:[^']|'')*)'|\|\|\s*([^'|]+?)\s*(?=\|\|)/g)].map(m => m[1] !== undefined ? m[1].replace(/''/g, "'") : '{0}').join('');
-  for (const {prosrc} of fs){
+  for (const {proname, prosrc} of fs){
+    // O texto deste nasce de pedaços; as frases inteiras são estas, e os pedaços têm de continuar no banco.
+    if (proname === 'preparar_aviso' && prosrc.includes('begin')){ for (const p of ["'Terminou '", "'Leu '", "' página de '", "' páginas de '"]) assert.ok(prosrc.includes(p), p); for (const t of ['Terminou {0}', 'Leu {0} página de {0}', 'Leu {0} páginas de {0}']) textos.add(t); continue; }
     for (const m of prosrc.matchAll(/privado\.exige\((?:[^;]*?),\s*('(?:[^']|'')*'(?:\s*\|\|[^;]*)?)\);/gs)) textos.add(junta(m[1]));
     for (const m of prosrc.matchAll(/raise exception '((?:[^'%]|'')+)'/g)) textos.add(m[1]);
     for (const m of prosrc.matchAll(/'(?:titulo|corpo)',((?:'(?:[^']|'')*'|[^',])*?)(?=,\s*'(?:corpo|etiqueta|aparelhos)')/gs)) for (const p of m[1].split(/\bthen\b|\belse\b|\bwhen\b|\bend\b/)) if (/'[^']*[a-zà-ú]{3} [^']*'/i.test(p)) textos.add(junta(p.replace(/\bs\.dias \+ 1/, 'n')));
@@ -36,6 +38,7 @@ test('toda recusa e toda notificação do banco tem inglês', async () => {
   assert.ok(textos.size > 50, String(textos.size)); assert.ok([...textos].some(t => t.includes('Day streak')));
   const normal = t => t.replace(/\{0\}/g, '7'), fora = [...textos].filter(t => en.doBanco(normal(t)) === normal(t));
   assert.deepEqual(fora, [], 'falta em DO_BANCO, web/idioma.js');
+  assert.equal(en.doBanco('Leu 1 página de Til'), 'Read 1 page of Til'); assert.equal(en.doBanco('Leu 12 páginas de As páginas de ontem'), 'Read 12 pages of As páginas de ontem'); assert.equal(en.doBanco('Terminou Torto arado'), 'Finished Torto arado');
 });
 
 test('o idioma vem do aparelho, a escolha manda mais, e o service worker sabe dela', async () => {

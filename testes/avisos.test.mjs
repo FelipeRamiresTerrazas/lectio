@@ -1,4 +1,4 @@
-// Quem recebe o lembrete das 20h, quando, e com que texto; e a cifra, com o exemplo oficial da RFC 8291.
+// Quem recebe o aviso de leitura e o lembrete das 20h, quando, e com que texto; e a cifra, com o exemplo oficial da RFC 8291.
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -47,8 +47,19 @@ test('lembrete: ficha inventada ou vencida não devolve nada, e quem lê entre a
   const velha = await bate(); await db.relogio(sp(DIA, '20:15')); assert.equal(await lembra(velha), null); const nova = await bate(); await db.le(a, await db.livro(a), 5); assert.equal(await lembra(nova), null);
 });
 
-test('o aviso de cada leitura acabou, também para o app antigo', async () => {
-  await limpa(); const [, a, b] = await cena('Gil', 'Hugo'); await liga(b, 'hugo'); assert.equal(await prepara(await db.le(a, await db.livro(a), 12), a), null);
+test('aviso de leitura: vai para os outros do grupo, nunca para quem leu, e uma vez por hora de cada pessoa', async () => {
+  await limpa(); const [, a, b, c] = await cena('Gil', 'Hugo', 'Iara'), fora = await db.pessoa('Fora'); for (const [id, n] of [[a, 'gil'], [b, 'hugo1'], [b, 'hugo2'], [c, 'iara'], [fora, 'fora']]) await liga(id, n);
+  const l = await db.livro(a, 'Torto arado', 264), um = await db.le(a, l, 12), v = await prepara(um, a); assert.equal(v.titulo, 'Gil'); assert.equal(v.corpo, 'Leu 12 páginas de Torto arado'); assert.equal(v.abre, undefined); assert.deepEqual(nomesDe(v).sort(), ['hugo1', 'hugo2', 'iara']);
+  assert.equal(await prepara(um, a), null, 'a mesma leitura não avisa duas vezes'); await db.relogio(sp(DIA, '09:59')); assert.equal(await prepara(await db.le(a, l, 13), a), null, 'menos de uma hora'); const h = await prepara(await db.le(b, await db.livro(b, 'Til', 90), 1), b); assert.equal(h.corpo, 'Leu 1 página de Til', 'cada pessoa tem a sua hora'); assert.deepEqual(nomesDe(h).sort(), ['gil', 'iara']);
+  await db.relogio(sp(DIA, '10:01')); assert.equal((await prepara(await db.le(a, l, 264 - 25), a)).corpo, 'Terminou Torto arado'); assert.equal(await prepara(um, b), null, 'leitura de outra pessoa'); assert.equal(await prepara('00000000-0000-4000-8000-000000000000', a), null, 'corrigida antes do envio');
+});
+
+test('aviso de leitura: de ontem, anulada, fora do tema ou entre bloqueados não sai; quem deixou o grupo não recebe', async () => {
+  await limpa(); const [g, a, b, c] = await cena('Gil', 'Hugo', 'Iara'); await liga(b, 'hugo'); await liga(c, 'iara'); const l = await db.livro(a, 'Til', 300);
+  await db.rpc(a, 'bloquear', {p_pessoa: b}); assert.deepEqual(nomesDe(await prepara(await db.le(a, l, 5), a)), ['iara'], 'quem foi bloqueado não recebe'); await db.relogio(sp(DIA, '11:00')); await db.rpc(c, 'bloquear', {p_pessoa: a}); assert.equal(await prepara(await db.le(a, l, 6), a), null, 'nem quem bloqueou');
+  await db.sql('delete from public.bloqueios'); const x = await db.le(a, l, 7); await db.rpc(a, 'anular_leitura', {p_leitura: x, p_grupo: g.g, p_motivo: 'teste'}); assert.equal(await prepara(x, a), null, 'anulada');
+  const y = await db.le(a, l, 8); await db.sql('insert into public.leituras_fora (leitura, grupo) values ($1, $2)', [y, g.g]); assert.equal(await prepara(y, a), null, 'não vale no grupo');
+  const z = await db.le(a, l, 9); await db.rpc(c, 'sair_do_grupo', {p_grupo: g.g}); await db.relogio(sp('2027-02-04', '00:10')); assert.equal(await prepara(z, a), null, 'de ontem'); await db.relogio(sp('2027-02-04', '09:00')); assert.deepEqual(nomesDe(await prepara(await db.le(a, l, 10), a)), ['hugo']);
 });
 
 test('o aparelho é de quem está com a conta aberta; só o dono desliga; endereço estranho é recusado', async () => {
@@ -117,4 +128,22 @@ test('função lembrar: da ficha à entrega, cifrada para cada aparelho; sem fic
     }
     assert.deepEqual((await db.sql('select endereco from privado.aparelhos')).map(x => x.endereco), [end('vivo')]);
   }finally{ globalThis.fetch = fetchAntes; }
+});
+
+// A função "avisar" de verdade, também só com o invólucro, a espera e a entrega de mentira.
+test('função avisar: a leitura chega cifrada aos outros do grupo; corrigida antes do envio, não sai; aparelho morto é esquecido', async () => {
+  await limpa(); const [, a, b, c] = await cena('Lina', 'Beto', 'Caio'), alvo = await crypto.subtle.generateKey({name: 'ECDH', namedCurve: 'P-256'}, true, ['deriveBits']), chave = em64(await crypto.subtle.exportKey('raw', alvo.publicKey));
+  for (const [id, n] of [[a, 'lina'], [b, 'beto'], [c, 'morto']]) await db.rpc(id, 'ligar_avisos', {p_endereco: end(n), p_chave: chave, p_segredo: em64(new Uint8Array(16))});
+  await db.sql('truncate vault.secrets, privado.selos'); await db.como(null, 'select public.par_de_chaves($1)', [JSON.stringify(await novoPar())], 'service_role');
+  const pend = [], pedidos = [], antes = globalThis.fetch, src = readFileSync(new URL('../supabase/functions/avisar/index.ts', import.meta.url), 'utf8').replace('30_000', '300')
+    .replace(/import \{withSupabase\} from [^;]+;/, 'const withSupabase = (o, f) => req => f(req, {supabaseAdmin: globalThis.ADM, userClaims: {id: globalThis.QUEM}});').replace("'./envio.ts'", `'${new URL('../supabase/functions/avisar/envio.ts', import.meta.url)}'`);
+  const rpc = async (fn, args) => { const ks = Object.keys(args); try{ return {data: (await db.como(null, `select public.${fn}(${ks.map((k, i) => `${k} => $${i + 1}`)}) v`, Object.values(args), 'service_role'))[0].v}; }catch(error){ return {error}; } };
+  Object.assign(globalThis, {Deno: {env: {get: () => 'https://exemplo.com'}}, EdgeRuntime: {waitUntil: p => pend.push(p)}, ADM: {rpc}, QUEM: a});
+  globalThis.fetch = async (u, o) => { pedidos.push({u, ...o}); return new Response(null, {status: u.endsWith('morto') ? 410 : 201}); };
+  try{
+    const f = (await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(src)))).default.fetch, chama = leitura => f(new Request('https://x/', {method: 'POST', body: JSON.stringify({leitura})})), l = await db.livro(a, 'Til', 300);
+    assert.equal((await chama('x')).status, 400); const x = await db.le(a, l, 5); assert.equal((await chama(x)).status, 202); await db.rpc(a, 'apagar_leitura', {p_id: x}); await Promise.all(pend); assert.equal(pedidos.length, 0, 'corrigida a tempo');
+    assert.equal((await chama(await db.le(a, l, 7))).status, 202); await Promise.all(pend); assert.deepEqual(pedidos.map(p => p.u).sort(), [end('beto'), end('morto')]); assert.ok(pedidos.every(p => p.headers.Topic === a.replaceAll('-', '') && p.headers.TTL === '43200' && !Buffer.from(p.body).toString('latin1').includes('Lina')));
+    assert.deepEqual((await db.sql('select endereco from privado.aparelhos order by 1')).map(x => x.endereco), [end('beto'), end('lina')]);
+  }finally{ globalThis.fetch = antes; }
 });

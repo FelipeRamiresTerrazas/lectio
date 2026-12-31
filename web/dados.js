@@ -85,7 +85,7 @@ const Dados = (() => {
           const {error} = await sb.storage.from('fotos').upload(caminho, await (await fetch(x.foto)).blob(), {contentType: 'image/jpeg'});
           if (error && !/exists|duplicate/i.test(error.message)){ if (!error.status && !error.statusCode) throw traduz({message: error.message}); foto = null; recusadas.push(diz`A leitura foi salva, mas a foto não subiu.`); }
         }
-        await rpc('registrar_leitura', {p_id: x.id, p_livro: x.livro, p_ate: x.ate, p_segundos_atras: atraso < 90 ? 0 : atraso, p_foto: foto});
+        await rpc('registrar_leitura', {p_id: x.id, p_livro: x.livro, p_ate: x.ate, p_segundos_atras: atraso < 90 ? 0 : atraso, p_foto: foto}); avisaLeitura(x.id);
         if (x.trecho) await rpc('publicar_trecho', {p_id: x.trecho.id, p_grupo: x.trecho.grupo, p_livro: x.livro, p_trecho: x.trecho.trecho, p_pagina: x.ate});
       }catch(e){
         if (e.tipo !== 'regra') throw e; // rede ou sessão: fica na fila
@@ -95,6 +95,9 @@ const Dados = (() => {
     }
     return recusadas;
   }
+
+  // Avisa o grupo, sem esperar nem reclamar: a leitura já está salva. Quem recebe, e se recebe, o banco decide (privado.preparar_aviso).
+  function avisaLeitura(id){ if (window.LECTIO.notificacoes) sb.functions.invoke('avisar', {body: {leitura: id}}).catch(() => {}); }
 
   /* ---------- notificações neste aparelho ---------- */
   const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -116,6 +119,9 @@ const Dados = (() => {
     // Só depois de um toque: a permissão vem antes de qualquer pedido à rede, senão o iPhone recusa.
     async liga(){
       const p = await Notification.requestPermission(); if (p !== 'granted') return false;
+      await this.inscreve(); Guarda.poe('avisos', sessao.user.id); return this.ligados = true;
+    },
+    async inscreve(){
       const k = await this.chave(); if (!k) throw Object.assign(new Error(diz`Não deu para ligar agora. Confira a internet e tente de novo.`), {tipo: 'rede'});
       const r = await navigator.serviceWorker.getRegistration() || await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
       let i = await r.pushManager.getSubscription();
@@ -123,19 +129,20 @@ const Dados = (() => {
       try{ i ??= await r.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))}); }
       catch(e){ console.error(e); throw Object.assign(new Error(diz`Este navegador não conseguiu ligar as notificações. Tente pelo Chrome ou pelo app instalado.`), {tipo: 'regra'}); }
       try{ await this.manda(i); }catch(e){ await i.unsubscribe().catch(() => {}); throw e; }
-      Guarda.poe('avisos', sessao.user.id); return this.ligados = true;
     },
-    async desliga(){
-      const i = await this.inscricao().catch(() => null); this.ligados = false; Guarda.poe('avisos', null);
+    // Ao sair da conta, o aparelho lembra que era desta pessoa: se ela voltar, religa sozinho. Quem desliga em Ajustes fica desligado.
+    async desliga(saindo){
+      const i = await this.inscricao().catch(() => null); this.ligados = false; if (!saindo) Guarda.poe('avisos', null);
       if (!i) return;
       await i.unsubscribe().catch(() => {}); // daqui em diante nada mais chega, mesmo que o servidor não saiba ainda
       await rpc('desligar_avisos', {p_endereco: i.endpoint}).catch(() => {});
     },
-    // Ao abrir: confirma no servidor o que está ligado, ou desfaz o que ficou de outra conta.
+    // Ao abrir: confirma no servidor o que está ligado, religa o que se perdeu sem a pessoa desligar, ou desfaz o que ficou de outra conta.
     async acerta(){
       this.ligados = false; const i = await this.inscricao().catch(() => null), meu = Guarda.le('avisos') === sessao?.user.id;
-      if (!i) return Guarda.poe('avisos', null);
-      if (!meu || Notification.permission !== 'granted') return void await i.unsubscribe().catch(() => {});
+      if (!meu){ Guarda.poe('avisos', null); return void await i?.unsubscribe().catch(() => {}); }
+      if (window.Notification?.permission !== 'granted') return void await i?.unsubscribe().catch(() => {});
+      if (!i) return void await this.inscreve().then(() => { this.ligados = true; }).catch(() => {}); // a permissão já existe: o celular não pergunta nada
       this.ligados = true; await this.manda(i).catch(() => {});
     },
   };
@@ -172,7 +179,7 @@ const Dados = (() => {
       const {error} = await sb.auth.signInWithOAuth({provider: 'google', options: {redirectTo: RAIZ, queryParams: {prompt: 'select_account'}}});
       if (error) throw traduzConta(error);
     },
-    async sai(){ gravaFila([]); await Avisos.desliga().catch(() => {}); await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite', 'conviteOk', 'acesso', 'semCapa', 'partida']) Guarda.poe(k, null); sessao = null; },
+    async sai(){ gravaFila([]); await Avisos.desliga(true).catch(() => {}); await sb.auth.signOut({scope: 'local'}).catch(() => {}); for (const k of ['painel', 'grupo', 'convite', 'conviteOk', 'acesso', 'semCapa', 'partida']) Guarda.poe(k, null); sessao = null; },
     // Sem volta: apaga no servidor e só então limpa o aparelho. As fotos saem primeiro; se algo falhar, a conta continua.
     async excluiConta(){
       const {data, error} = await sb.functions.invoke('excluir-conta', {body: {confirmo: 'EXCLUIR'}}).catch(e => ({error: e}));
