@@ -742,3 +742,60 @@ test('inglês: quem cria a conta em inglês recebe a marca para os e-mails; troc
   const a = await aparelho(null, {idioma: 'en-GB'}); await a.envia({eNome: 'Zoe', eEmail: 'zoe@exemplo.com', eSenha: 'umasenhaboa'}); await a.le('Confirm your email'); const id = srv.contas.get('zoe@exemplo.com').id; assert.equal(srv.dados.get(id).ingles, true); await db.sql('select 1');
   const b = await aparelho(null, {caminho: '/' + srv.emails.at(-1).link.replace(/^[^#]*/, ''), idioma: 'pt-BR'}); await b.le('Leia com seus amigos'); await espera(() => !srv.dados.get(id).ingles, 'tirar a marca'); assert.deepEqual([...a.erros, ...b.erros], []);
 });
+
+/* ---------- a internet falha no meio ---------- */
+// Uma rede que cai quando o teste manda. "como" recebe o endereço e diz o que acontece: nada (passa), 'cai' (nem chega), 'perde' (chega, e a resposta se perde), ou uma resposta pronta.
+const comRede = () => { const r = {como: () => null, pedidos: []}; r.prepara = w => { const f = w.fetch; w.fetch = async (u, o) => {
+  const url = String(u?.url || u); r.pedidos.push(url); const x = r.como(url); if (x === 'cai') throw new TypeError('Load failed'); if (x instanceof Response){ await new Promise(r => setTimeout(r, 30)); return x.clone(); }
+  const resp = await f(u, o); if (x === 'perde'){ await resp.arrayBuffer(); throw new TypeError('Load failed'); } return resp; }; }; return r; };
+const acervo = async p => (await db.sql('select l.titulo, l.autor, e.paginas, e.lista from public.livros l left join public.estante e on e.livro = l.id and e.pessoa = $1 where l.criado_por = $1 order by l.criado_em, l.id', [p])).map(l => [l.titulo, l.autor, l.paginas, l.lista]);
+const SUBTITULO = 'Sapiens: uma breve história da humanidade — edição “revista” & ampliada (2ª ed.)';
+
+test('cadastro à mão: se a internet falha em qualquer passo, tocar de novo salva o que foi digitado, uma vez só', async () => {
+  const passos = [['salvar_livro', 'cai'], ['salvar_livro', 'perde'], ['guardar_livro', 'cai'], ['guardar_livro', 'perde'], ['carregar', 'cai']];
+  for (const [passo, falha] of passos){
+    const x = await db.pessoa('Gui ' + passo + falha), rede = comRede(), a = await aparelho(x, {prepara: rede.prepara, pergunta: true});
+    await a.toca('escolher'); a.escreve('#buscaLer', 'sapiens'); await a.toca('manual'); a.escreve('#mTitulo', SUBTITULO); a.escreve('#mAutor', 'Yuval Noah Harari'); a.escreve('#mPag', '464');
+    rede.como = u => u.includes('/rpc/' + passo) ? falha : null; await a.toca('salvarManual'); await a.le('Sem internet agora', '#erroF');
+    await a.toca('salvarManual'); await a.le('Sem internet agora', '#erroF'); assert.ok(!/Falta o título|número de páginas\./.test(a.texto('#erroF')), passo);
+    assert.deepEqual(['#mTitulo', '#mAutor', '#mPag'].map(s => a.d.querySelector(s).value), [SUBTITULO, 'Yuval Noah Harari', '464']);
+    rede.como = () => null; await a.toca('salvarManual'); await a.le('Sapiens', '.cartao'); assert.equal(a.d.querySelector('#folha').open, false);
+    assert.deepEqual(await acervo(x), [[SUBTITULO, 'Yuval Noah Harari', 464, 'lendo']], `${passo} ${falha}`); assert.deepEqual(a.erros, []); a.w.close();
+  }
+});
+
+test('cadastro à mão: depois da falha dá para voltar, corrigir o título e cadastrar dois livros com o mesmo nome', async () => {
+  const x = await db.pessoa('Guilhermina'), rede = comRede(), a = await aparelho(x, {prepara: rede.prepara, pergunta: true}), preenche = (t, n) => { a.escreve('#mTitulo', t); a.escreve('#mPag', n); };
+  await a.toca('escolher'); a.escreve('#buscaLer', 'poemas'); await a.toca('manual'); preenche('Poemas', '90'); rede.como = u => u.includes('/rpc/') ? 'cai' : null; await a.toca('salvarManual'); await a.le('Sem internet', '#erroF');
+  await a.toca('voltar'); await a.le('Que livro', '#fTitulo'); assert.equal(a.d.querySelector('#buscaLer').value, 'poemas'); await a.toca('manual'); preenche('Poemas: um subtítulo', '90'); await a.toca('salvarManual'); await a.le('Sem internet', '#erroF');
+  // Mudou o título depois da falha: vale o que está escrito agora
+  a.escreve('#mTitulo', 'Poemas'); rede.como = () => null; await a.toca('salvarManual'); await a.le('Poemas', '.cartao'); assert.deepEqual(await acervo(x), [['Poemas', '', 90, 'lendo']]);
+  // Outro cadastro, de propósito igual, é outro livro
+  await a.toca('partidaNao'); await a.toca('escolher'); a.escreve('#buscaLer', 'poemas'); await a.toca('manual'); preenche('Poemas', '120'); await a.toca('salvarManual'); await espera(async () => (await acervo(x)).length === 2); assert.deepEqual((await acervo(x)).map(l => l[2]).sort(), [120, 90]); assert.deepEqual(a.erros, []);
+});
+
+test('apagar leitura: se a internet falha, o botão continua valendo', async () => {
+  await db.relogio(sp(HOJE, '09:00')); const x = await db.pessoa('Apaga'); await db.grupo(x); const l = await db.livro(x, 'Til', 300), rede = comRede(), a = await aparelho(x, {prepara: rede.prepara}); await a.toca('registrar'); await a.le('Meta de hoje cumprida');
+  await a.toca('ir', 'grupo'); await a.toca('pessoa', x); await a.toca('apagar'); rede.como = u => u.includes('/rpc/') ? 'cai' : null; await a.toca('confirmado'); await a.le('Sem internet agora', '#aviso'); await a.le('Apagar leitura', '#fTitulo'); rede.como = () => null; await a.toca('confirmado'); await a.le('Leitura apagada'); assert.deepEqual(await lidas(l), []); assert.deepEqual(a.erros, []);
+});
+
+// Uma sessão que venceu há uma hora, como a de quem reabre o app no dia seguinte.
+const comVencida = (id, memoria = {}) => { const s = sessaoDe(id, 'x@exemplo.com'); s.expires_at -= 7200; return {...memoria, 'lectio:sessao': JSON.stringify(s)}; };
+const renova = u => u.includes('/auth/v1/token');
+
+test('sessão vencida e a renovação sem rede: a pessoa fica dentro, com a última cópia, e o app renova quando a rede volta', async () => {
+  await db.relogio(sp(HOJE, '09:00')); const x = await db.pessoa('Noite'); await db.grupo(x); const l = await db.livro(x, 'Serões', 300), antes = await aparelho(x); await antes.le('Serões'); const memoria = antes.memoria(); antes.w.close();
+  const rede = comRede(); rede.como = u => renova(u) ? 'cai' : null; const a = await aparelho(x, {memoria: comVencida(x, memoria), prepara: rede.prepara});
+  // A cópia aparece na hora, sem esperar a renovação; a senha não é pedida, e nenhum pedido vai ao banco sem dono
+  await a.le('Serões', '.cartao'); await a.le('Sem internet', '.faixa'); assert.ok(!a.d.querySelector('#formE')); assert.ok(!rede.pedidos.some(u => u.includes('/rpc/'))); assert.ok(a.memoria()['lectio:sessao']);
+  await a.toca('registrar'); await a.le('1 leitura guardada aqui'); assert.ok(!a.d.querySelector('#formE')); assert.deepEqual(await lidas(l), []);
+  rede.como = () => null; a.w.dispatchEvent(new a.w.Event('online')); await espera(async () => (await lidas(l)).length === 1, 'mandar a leitura', 20000); await espera(() => !a.d.querySelector('.faixa'), 'tirar a faixa'); assert.deepEqual(await lidas(l), [10]); assert.ok(JSON.parse(a.memoria()['lectio:sessao']).expires_at > Date.now() / 1000); assert.deepEqual(a.erros, []);
+});
+
+test('sessão vencida: o servidor fora do ar não pede senha; a recusa de verdade, sim', async () => {
+  const x = await db.pessoa('Fora'); await db.grupo(x); await db.livro(x, 'Til', 300); const antes = await aparelho(x); await antes.le('Til'); const memoria = antes.memoria(); antes.w.close();
+  const fora = comRede(); fora.como = u => renova(u) ? new Response('{"message":"fora"}', {status: 503, headers: {'content-type': 'application/json'}}) : null; const a = await aparelho(x, {memoria: comVencida(x, memoria), prepara: fora.prepara}); await a.le('Til', '.cartao'); await espera(() => a.d.querySelector('.faixa'), 'faixa'); assert.ok(!a.d.querySelector('#formE')); a.w.close();
+  const nao = comRede(); nao.como = u => renova(u) ? new Response('{"code":"refresh_token_not_found","message":"Invalid Refresh Token"}', {status: 400, headers: {'content-type': 'application/json'}}) : null; const b = await aparelho(x, {memoria: comVencida(x, memoria), prepara: nao.prepara}); await b.le('Sua sessão terminou. Entre de novo.'); assert.ok(b.d.querySelector('#formE')); assert.equal(b.memoria()['lectio:sessao'], undefined);
+  // Com a rede boa, renova sozinha e ninguém percebe
+  const c = await aparelho(x, {memoria: comVencida(x, memoria)}); await c.le('Til', '.cartao'); await espera(() => JSON.parse(c.memoria()['lectio:sessao']).expires_at > Date.now() / 1000, 'renovar'); assert.ok(!c.d.querySelector('.faixa')); assert.deepEqual([...a.erros, ...c.erros], []);
+});

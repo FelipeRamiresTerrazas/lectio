@@ -811,7 +811,7 @@ const acoes = {
   outraLeitura: () => abre('escolher'), // sem foco na busca: os livros em leitura ficam à vista, e o teclado não sobe
   verFoto: v => abre('foto',{id:v}),
   tirarFoto: v => poeFoto(v, null),
-  apagar(v){ const l = S.leituras.find(x => x.id === v); abre('confirma',{t:diz`Apagar leitura`, texto:diz`${pgs(l.paginas)} de ${esc(livro(l.livro).titulo)}, ${dia(l.dia)}. Os pontos são refeitos${progresso(l.livro) === l.ate ? ` ${diz`e o livro volta à página ${l.de}`}` : ''}.`, botao:diz`Apagar`, faz:() => { ui.pilha.pop(); return tiraLeitura(l, () => { reg.ate = null; avisa(diz`Leitura apagada`); }); }}); },
+  apagar(v){ const l = S.leituras.find(x => x.id === v); abre('confirma',{t:diz`Apagar leitura`, texto:diz`${pgs(l.paginas)} de ${esc(livro(l.livro).titulo)}, ${dia(l.dia)}. Os pontos são refeitos${progresso(l.livro) === l.ate ? ` ${diz`e o livro volta à página ${l.de}`}` : ''}.`, botao:diz`Apagar`, faz:() => tiraLeitura(l, () => { ui.pilha.pop(); reg.ate = null; avisa(diz`Leitura apagada`); })}); },
   // livros
   livro: v => abre('livro',{id:v}),
   doCatalogo(v){ const b = catalogo.livros[Number(v)]; return folhaAtual()?.tipo === 'escolher' ? usaLivro(null, b) : abre('livro',{novo:b}); },
@@ -846,8 +846,10 @@ const acoes = {
   salvarManual(){
     const f = folhaAtual(), n = inteiro(f.paginas), titulo = (f.titulo||'').trim();
     if (!titulo) return erroNaFolha(diz`Falta o título.`); if (!(n > 0 && n <= 20000)) return erroNaFolha(diz`Informe o número de páginas.`);
-    const b = {titulo, autor:(f.autor||'').trim(), paginas:n}; ui.pilha.pop();
-    return f.ler ? usaLivro(null, b) : abre('livro',{novo:b});
+    // O código vai com o livro: se a internet cair no meio, tocar de novo acha o mesmo livro no banco em vez de criar outro.
+    const autor = (f.autor||'').trim(), chave = titulo + '\n' + autor; if (f.chave !== chave) Object.assign(f, {chave, codigo:'mao:' + uuid()});
+    const b = {titulo, autor, paginas:n, google_id:f.codigo}; if (f.ler) return usaLivro(null, b); // a folha só sai depois de salvar
+    ui.pilha.pop(); return abre('livro',{novo:b});
   },
   goodreads: () => abre('goodreads'),
   trazer(){
@@ -1090,6 +1092,7 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); const novoEst
 addEventListener('appinstalled', () => { pedeInstalar = null; Guarda.poe('instalado', true); if (estado === 'dentro') pinta(); });
 navigator.serviceWorker?.addEventListener('message', e => { if (!S || estado !== 'dentro') return; if (Object.hasOwn(DIRETOS, e.data?.abre)){ direto = e.data.abre; abreDireto(); } else if (qualAba(e.data?.abre)){ fecha(); ir(e.data.abre); sincroniza(); } });
 addEventListener('online', () => sincroniza());
+addEventListener('lectio:renovou', () => { if (semRede) sincroniza(); }); // a biblioteca conseguiu renovar depois que a tela já tinha desistido
 let visto = 0;
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - visto > 20000 && !ui.pilha.length){ visto = Date.now(); sincroniza(); } });
 setInterval(() => { if (!document.hidden && estado === 'dentro' && !ui.pilha.length && !document.activeElement?.matches('input,textarea')) sincroniza(); }, 120000);

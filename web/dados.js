@@ -64,10 +64,21 @@ const Dados = (() => {
     try{ const r = await fetch(window.LECTIO.url + '/auth/v1/settings', {headers: {apikey: window.LECTIO.chave}}); if (r.ok) ajustes = await r.json(); }catch{ throw traduzConta({}); }
     return ajustes || {};
   }
+  // A sessão vence de hora em hora, e a biblioteca a renova sozinha. Se a renovação falha por falta de rede, ela segue o pedido sem dono e o banco o
+  // recusa, como se a pessoa tivesse saído. Por isso a renovação vem antes: sem rede, é falta de rede, e a sessão continua guardada aqui. Quando é o
+  // servidor que recusa, a biblioteca apaga a guardada: só aí a pessoa precisa entrar de novo.
+  const vencida = () => { const s = Guarda.le('sessao'); return !!s?.expires_at && s.expires_at * 1000 - Date.now() < 5000; };
+  async function comSessao(){
+    if (!vencida()) return;
+    sb.auth.lastRefreshFailure = null; // depois de uma falha, a biblioteca passaria um minuto sem tentar
+    const {data, error} = await Promise.race([sb.auth.getSession(), new Promise(ok => setTimeout(ok, window.LECTIO.esperaSessao ?? 10000, {}))]); // ela insiste por uns 30 segundos; a tela não espera tanto
+    if (data?.session) return;
+    throw traduz(Guarda.le('sessao') ? {message: '', status: error?.status} : {name: 'AuthSessionMissingError'});
+  }
   async function rpc(fn, args = {}){
-    let r; try{ r = await sb.rpc(fn, args); }catch(e){ throw traduz({message: e.message}); }
-    if (r.error) throw traduz({...r.error, message: r.error.message, status: r.status});
-    return r.data;
+    await comSessao(); let r; try{ r = await sb.rpc(fn, args); }catch(e){ throw traduz({message: e.message}); }
+    if (!r.error) return r.data;
+    const e = traduz({...r.error, message: r.error.message, status: r.status}); throw e.tipo === 'sessao' && vencida() ? traduz({message: ''}) : e; // venceu no meio do pedido
   }
 
   const minhaFila = () => (Guarda.le('fila') || []).filter(x => x.eu === sessao?.user.id);
@@ -80,7 +91,7 @@ const Dados = (() => {
     for (let x; (x = minhaFila()[0]);){
       const atraso = Math.min(1e6, Math.max(0, Math.round((Date.now() - new Date(x.quando)) / 1000))), caminho = x.foto ? `${x.eu}/${x.id}.jpg` : null;
       try{
-        let foto = caminho;
+        await comSessao(); let foto = caminho;
         if (caminho){
           const {error} = await sb.storage.from('fotos').upload(caminho, await (await fetch(x.foto)).blob(), {contentType: 'image/jpeg'});
           if (error && !/exists|duplicate/i.test(error.message)){ if (!error.status && !error.statusCode) throw traduz({message: error.message}); foto = null; recusadas.push(diz`A leitura foi salva, mas a foto não subiu.`); }
@@ -168,7 +179,8 @@ const Dados = (() => {
       if (!v.access_token) return {erro: v.error_code || v.error};
       try{ await adota(v); return {tipo: v.type}; }catch(e){ return {erro: e.servidor ? 'servidor' : e.tipo === 'rede' ? 'rede' : 'link'}; }
     },
-    async inicia(){ const {data} = await sb.auth.getSession(); sessao = data.session || Guarda.le('sessao'); /* sem internet e com a sessão vencida, segue com a guardada */ sb.auth.onAuthStateChange((ev, s) => { if (s || ev === 'SIGNED_OUT') sessao = s; }); return sessao; },
+    // Com uma sessão guardada, a tela abre na hora, com a última cópia; renovar, se for preciso, fica para o primeiro pedido.
+    async inicia(){ const g = Guarda.le('sessao'); sessao = g?.user && !/[?&]code=/.test(location.search) ? g : (await sb.auth.getSession()).data.session || g; sb.auth.onAuthStateChange((ev, s) => { if (s || ev === 'SIGNED_OUT') sessao = s; if (ev === 'TOKEN_REFRESHED') setTimeout(() => dispatchEvent(new Event('lectio:renovou'))); }); return sessao; },
     // O convite vai junto da conta: o link do e-mail pode abrir em outro navegador, onde ele não está guardado.
     async criaConta(nome, email, password, convite){
       const d = await conta(porLink.auth.signUp({email, password, options: {data: {nome, ...(Idioma.en && {ingles: true}), ...(convite && {convite})}, emailRedirectTo: RAIZ}}));
@@ -202,7 +214,7 @@ const Dados = (() => {
     // Foto de uma leitura já feita. Nome novo a cada vez, para a antiga não aparecer no lugar.
     async poeFoto(id, foto){
       if (!foto) return rpc('por_foto', {p_id: id, p_foto: null});
-      const c = `${sessao.user.id}/${id}-${crypto.randomUUID().slice(0, 8)}.jpg`, r = await sb.storage.from('fotos').upload(c, await (await fetch(foto)).blob(), {contentType: 'image/jpeg'}).catch(e => ({error: e}));
+      await comSessao(); const c = `${sessao.user.id}/${id}-${crypto.randomUUID().slice(0, 8)}.jpg`, r = await sb.storage.from('fotos').upload(c, await (await fetch(foto)).blob(), {contentType: 'image/jpeg'}).catch(e => ({error: e}));
       if (r.error) throw r.error.status || r.error.statusCode ? Object.assign(new Error(diz`A foto não subiu. Tente de novo.`), {tipo: 'regra'}) : traduz({message: r.error.message});
       try{ await rpc('por_foto', {p_id: id, p_foto: c}); }catch(e){ this.apagaFoto(c); throw e; }
     },
@@ -226,7 +238,7 @@ const Dados = (() => {
     },
     // Todas as minhas leituras, só para as estatísticas. Vêm de mil em mil, que é o limite do servidor.
     async minhasLeituras(){
-      const tudo = [];
+      await comSessao(); const tudo = [];
       for (;;){
         const {data, error, status} = await sb.from('leituras').select('id,livro,paginas,lida_em').eq('pessoa', sessao.user.id).order('lida_em').order('id').range(tudo.length, tudo.length + 999).retry(false).then(r => r, e => ({error: {message: e.message}}));
         if (error) throw traduz({...error, message: error.message, status}); tudo.push(...data); if (data.length < 1000) return tudo;

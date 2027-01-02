@@ -37,7 +37,7 @@ export async function sobe(db, porta = 0){
         if (u.pathname === '/' || u.pathname === '/lectio'){ res.writeHead(302, {location: '/lectio/' + u.search}); return res.end(); }
         if (!u.pathname.startsWith('/lectio/')) return manda(404, {});
         const f = decodeURIComponent(u.pathname.slice(7)).replace(/^\/$/, '/index.html'); if (f.includes('..')) return manda(400, {});
-        if (f === '/config.js'){ res.writeHead(200, {'content-type': 'text/javascript'}); return res.end(`window.LECTIO = {nome: '${NOME}', url: location.origin, chave: 'local', semCopia: true, pausaCapas: 5, google: ${est.google}, notificacoes: ${est.notificacoes}, enviaEmail: ${est.envia}};`); }
+        if (f === '/config.js'){ res.writeHead(200, {'content-type': 'text/javascript'}); return res.end(`window.LECTIO = {nome: '${NOME}', url: location.origin, chave: 'local', semCopia: true, pausaCapas: 5, esperaSessao: 800, google: ${est.google}, notificacoes: ${est.notificacoes}, enviaEmail: ${est.envia}};`); }
         const c = await readFile(new URL('../web' + f, import.meta.url)).catch(() => null); if (!c) return manda(404, {});
         res.writeHead(200, {'content-type': TIPOS[extname(f)] || 'application/octet-stream'}); return res.end(c);
       }
